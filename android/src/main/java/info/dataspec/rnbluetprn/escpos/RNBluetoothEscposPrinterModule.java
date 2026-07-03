@@ -1,15 +1,15 @@
 
-package cn.jystudio.bluetooth.escpos;
+package info.dataspec.rnbluetprn.escpos;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
 import android.util.Log;
-import cn.jystudio.bluetooth.BluetoothService;
-import cn.jystudio.bluetooth.BluetoothServiceStateObserver;
-import cn.jystudio.bluetooth.escpos.command.sdk.Command;
-import cn.jystudio.bluetooth.escpos.command.sdk.PrintPicture;
-import cn.jystudio.bluetooth.escpos.command.sdk.PrinterCommand;
+import info.dataspec.rnbluetprn.BluetoothService;
+import info.dataspec.rnbluetprn.BluetoothServiceStateObserver;
+import info.dataspec.rnbluetprn.escpos.command.sdk.Command;
+import info.dataspec.rnbluetprn.escpos.command.sdk.PrintPicture;
+import info.dataspec.rnbluetprn.escpos.command.sdk.PrinterCommand;
 import com.facebook.react.bridge.*;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
@@ -335,9 +335,9 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if (mBitmap != null) {
             /**
              * Parameters:
-             * mBitmap  要打印的图片
-             * nWidth   打印宽度（58和80）
-             * nMode    打印模式
+             * mBitmap  The image to print
+             * nWidth   The print width (58 or 80)
+             * nMode    The print mode
              * Returns: byte[]
              */
             byte[] data = PrintPicture.POS_PrintBMP(mBitmap, width, nMode, leftPadding);
@@ -385,8 +385,8 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
     @ReactMethod
     public void printQRCode(String content, int size, int correctionLevel, final Promise promise) {
         try {
-            Log.i(TAG, "生成的文本：" + content);
-            // 把输入的文本转为二维码
+            Log.i(TAG, "Generated text: " + content);
+            // Convert the input text to a QR code
             Hashtable<EncodeHintType, Object> hints = new Hashtable<EncodeHintType, Object>();
             hints.put(EncodeHintType.CHARACTER_SET, "utf-8");
             hints.put(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.forBits(correctionLevel));
@@ -465,7 +465,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         return true;
     }
 
-    // 根据Unicode编码完美的判断中文汉字和符号
+    // Determine Chinese characters and symbols based on Unicode encoding
     private static boolean isChinese(char c) {
         Character.UnicodeBlock ub = Character.UnicodeBlock.of(c);
         if (ub == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS

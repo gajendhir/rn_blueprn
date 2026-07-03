@@ -1,12 +1,12 @@
 
-package cn.jystudio.bluetooth;
+package info.dataspec.rnbluetprn;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import cn.jystudio.bluetooth.escpos.RNBluetoothEscposPrinterModule;
-import cn.jystudio.bluetooth.tsc.RNBluetoothTscPrinterModule;
+import info.dataspec.rnbluetprn.escpos.RNBluetoothEscposPrinterModule;
+import info.dataspec.rnbluetprn.tsc.RNBluetoothTscPrinterModule;
 import com.facebook.react.ReactPackage;
 import com.facebook.react.bridge.NativeModule;
 import com.facebook.react.bridge.ReactApplicationContext;

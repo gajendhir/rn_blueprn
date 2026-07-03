@@ -3,7 +3,7 @@ package cn.jystudio.janus.escpos;
 import android.app.Application;
 
 import com.facebook.react.ReactApplication;
-import cn.jystudio.bluetooth.RNBluetoothEscposPrinterPackage;
+import info.dataspec.rnbluetprn.RNBluetoothEscposPrinterPackage;
 import com.facebook.react.ReactNativeHost;
 import com.facebook.react.ReactPackage;
 import com.facebook.react.shell.MainReactPackage;

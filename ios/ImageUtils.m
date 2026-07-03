@@ -198,7 +198,7 @@ int p6[] = { 0, 0x02 };
    // NSMutableString *toLog = [[NSMutableString alloc] init];
     for(int i=0;i<nHeight;i++){
         NSInteger var10 = i*(8+nBytesPerLine);
-         //GS v 0 m xL xH yL yH d1....dk 打印光栅位图
+         //GS v 0 m xL xH yL yH d1....dk Print raster bitmap
                 data[var10 + 0] = 29;//GS
                 data[var10 + 1] = 118;//v
                 data[var10 + 2] = 48;//0

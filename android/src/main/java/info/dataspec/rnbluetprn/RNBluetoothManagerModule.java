@@ -1,4 +1,4 @@
-package cn.jystudio.bluetooth;
+package info.dataspec.rnbluetprn;
 
 
 import android.app.Activity;
@@ -84,7 +84,11 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
         // Register for broadcasts when a device is discovered
         IntentFilter filter = new IntentFilter(BluetoothDevice.ACTION_FOUND);
         filter.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
-        this.reactContext.registerReceiver(discoverReceiver, filter);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            this.reactContext.registerReceiver(discoverReceiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            this.reactContext.registerReceiver(discoverReceiver, filter);
+        }
     }
 
     @Override
@@ -174,37 +178,51 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
             promise.reject(EVENT_BLUETOOTH_NOT_SUPPORT);
         }else {
             cancelDisCovery();
-            int permissionChecked = ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.ACCESS_COARSE_LOCATION);
-            if (permissionChecked == PackageManager.PERMISSION_DENIED) {
-                // // TODO: 2018/9/21
-                ActivityCompat.requestPermissions(reactContext.getCurrentActivity(),
-                        new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
-                        1);
-            }
-
-
-            pairedDeivce = new JSONArray();
-            foundDevice = new JSONArray();
-            Set<BluetoothDevice> boundDevices = adapter.getBondedDevices();
-            for (BluetoothDevice d : boundDevices) {
-                try {
-                    JSONObject obj = new JSONObject();
-                    obj.put("name", d.getName());
-                    obj.put("address", d.getAddress());
-                    pairedDeivce.put(obj);
-                } catch (Exception e) {
-                    //ignore.
+            
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_DENIED ||
+                    ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_DENIED) {
+                    ActivityCompat.requestPermissions(reactContext.getCurrentActivity(),
+                            new String[]{android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT},
+                            1);
+                }
+            } else {
+                int permissionChecked = ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                if (permissionChecked == PackageManager.PERMISSION_DENIED) {
+                    ActivityCompat.requestPermissions(reactContext.getCurrentActivity(),
+                            new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
+                            1);
                 }
             }
 
-            WritableMap params = Arguments.createMap();
-            params.putString("devices", pairedDeivce.toString());
-            emitRNEvent(EVENT_DEVICE_ALREADY_PAIRED, params);
-            if (!adapter.startDiscovery()) {
-                promise.reject("DISCOVER", "NOT_STARTED");
-                cancelDisCovery();
-            } else {
-                promiseMap.put(PROMISE_SCAN, promise);
+            try {
+                pairedDeivce = new JSONArray();
+                foundDevice = new JSONArray();
+                Set<BluetoothDevice> boundDevices = adapter.getBondedDevices();
+                for (BluetoothDevice d : boundDevices) {
+                    try {
+                        JSONObject obj = new JSONObject();
+                        obj.put("name", d.getName());
+                        obj.put("address", d.getAddress());
+                        pairedDeivce.put(obj);
+                    } catch (Exception e) {
+                        //ignore.
+                    }
+                }
+
+                WritableMap params = Arguments.createMap();
+                params.putString("devices", pairedDeivce.toString());
+                emitRNEvent(EVENT_DEVICE_ALREADY_PAIRED, params);
+                if (!adapter.startDiscovery()) {
+                    promise.reject("DISCOVER", "NOT_STARTED");
+                    cancelDisCovery();
+                } else {
+                    promiseMap.put(PROMISE_SCAN, promise);
+                }
+            } catch (SecurityException se) {
+                promise.reject("PERMISSION_DENIED", "Bluetooth permission denied: " + se.getMessage());
+            } catch (Exception e) {
+                promise.reject("ERROR", e.getMessage());
             }
         }
     }
@@ -494,7 +512,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                 //}
                 break;
             }
-            case MESSAGE_UNABLE_CONNECT: {     //无法连接设备
+            case MESSAGE_UNABLE_CONNECT: {     // Unable to connect to the device
                 Promise p = promiseMap.remove(PROMISE_CONNECT);
                 if (p == null) {
                     emitRNEvent(EVENT_UNABLE_CONNECT, null);

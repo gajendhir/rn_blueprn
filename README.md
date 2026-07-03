@@ -1,58 +1,63 @@
-# react-native-bluetooth-printer
+# rn_blueprn
 
-## updating react-native-bluetooch-escpos-printer
-to make it comptible with gradle 7.2
+This project is a modern, updated, and optimized fork of the original [react-native-bluetooth-escpos-printer](https://github.com/januslo/react-native-bluetooth-escpos-printer) by [januslo](https://github.com/januslo). It has been updated to maintain compatibility with modern Android versions, Gradle configurations, and React Native architectures.
+
+### Key Enhancements & Modernizations:
+- **Gradle 8+ & AGP 8+ Compatibility**: Updated build configuration files to comply with recent Android Gradle Plugin specifications (e.g. using `compileSdk`, `minSdk`, and `targetSdk` with `safeExtGet` overrides) so the library integrates seamlessly into modern host projects.
+- **Android 12/14/15 Compliance**: 
+  - Dynamically checks and requests Bluetooth scan and connect permissions (`BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT`) on API 31+.
+  - Safely registers context BroadcastReceivers with export flags (`Context.RECEIVER_EXPORTED`) on API 33+ to avoid crashes on Android 14+.
+  - Declares component exports (`android:exported="true"`) for activities defining intent filters in the examples manifest.
+  - Safe exception handling to catch runtime `SecurityException` errors and reject promises gracefully rather than crashing.
+- **Performance Optimizations**:
+  - Replaced the synchronized, slow, object-boxing `Vector<Byte>` structure with an unsynchronized, fast `ByteArrayOutputStream` for assembling printer commands.
+  - Optimized image processing to query pixels in bulk via `Bitmap.getPixels()` rather than nesting JNI `getPixel(x, y)` lookups.
+  - Replaced slow static array translations with fast bitwise shifts, and fixed a buffer overflow crash on larger image prints.
 
 React-Native plugin for the bluetooth ESC/POS & TSC printers.
 
-Any questions or bug please raise a issue.
-
-##Still under developement
-
-#May support Android /IOS
-
-[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/januslo/react-native-bluetooth-escpos-printer/master/LICENSE) [![npm version](https://badge.fury.io/js/react-native-bluetooth-escpos-printer.svg)](https://www.npmjs.com/package/react-native-bluetooth-escpos-printer)
+[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## Installation
 ### Step 1 ###
 
-Install via github
+Install via npm:
 ```bash
-npm install https://github.com/januslo/gajendhir/react-native-bluetooth-printer.git --save
+npm install rn_blueprn --save
 ```
 
 ### Step2 ###
-Link the plugin to your RN project
+Link the plugin to your RN project (React Native 0.59 and lower)
 ```bash
-react-native link react-native-bluetooth-escpos-printer
+react-native link rn_blueprn
 ```
 
 ### Manual linking (Android) ###
 Ensure your build files match the following requirements:
 
-1. (React Native 0.59 and lower) Define the *`react-native-bluetooth-escpos-printer`* project in *`android/settings.gradle`*:
+1. (React Native 0.59 and lower) Define the *`rn_blueprn`* project in *`android/settings.gradle`*:
 
 ```
-include ':react-native-bluetooth-escpos-printer'
-project(':react-native-bluetooth-escpos-printer').projectDir = new File(rootProject.projectDir, '../node_modules/react-native-bluetooth-escpos-printer/android')
+include ':rn_blueprn'
+project(':rn_blueprn').projectDir = new File(rootProject.projectDir, '../node_modules/rn_blueprn/android')
 ```
-2. (React Native 0.59 and lower) Add the *`react-native-bluetooth-escpos-printer`* as an dependency of your app in *`android/app/build.gradle`*:
+2. (React Native 0.59 and lower) Add the *`rn_blueprn`* as a dependency of your app in *`android/app/build.gradle`*:
 ```
 ...
 dependencies {
   ...
-  implementation project(':react-native-bluetooth-escpos-printer')
+  implementation project(':rn_blueprn')
 }
 ```
 
-3. (React Native 0.59 and lower) Add *`import cn.jystudio.bluetooth.RNBluetoothEscposPrinterPackage;`* and *`new RNBluetoothEscposPrinterPackage()`* in your *`MainApplication.java`* :
+3. (React Native 0.59 and lower) Add *`import info.dataspec.rnbluetprn.RNBluetoothEscposPrinterPackage;`* and *`new RNBluetoothEscposPrinterPackage()`* in your *`MainApplication.java`* :
 
 
 
 ### Step3 ###
 Refers to your JS files
 ```javascript
-    import {BluetoothManager,BluetoothEscposPrinter,BluetoothTscPrinter} from 'react-native-bluetooth-escpos-printer';
+    import {BluetoothManager,BluetoothEscposPrinter,BluetoothTscPrinter} from 'rn_blueprn';
 ```
 
 ## Usage and APIs ##
@@ -384,7 +389,7 @@ let options = {
        xscal:BluetoothTscPrinter.FONTMUL.MUL_1,
        yscal: BluetoothTscPrinter.FONTMUL.MUL_1
    },{
-       text: '你在说什么呢?',
+       text: 'What are you saying?',
        x: 20,
        y: 50,
        fonttype: BluetoothTscPrinter.FONTTYPE.SIMPLIFIED_CHINESE,
@@ -429,7 +434,7 @@ let options = {
 
 #### printColumn(ReadableArray columnWidths,ReadableArray columnAligns,ReadableArray columnTexts,ReadableMap options) ####
   print texts in column, Parameters as following:
-  * columnWidths => int arrays, configs the width of each column, calculate by english character length. ex:the width of "abcdef" is 5 ,the width of "中文" is 4.
+  * columnWidths => int arrays, configs the width of each column, calculate by english character length. ex: the width of "abcdef" is 6, the width of "中文" (Chinese characters) is 4.
   * columnAligns => arrays, alignment of each column, values is the same of printerAlign().
   * columnTexts => arrays, the texts of each colunm to print.
   * options => text print config options, the same of printText() options.
@@ -460,7 +465,7 @@ let options = {
 ```javascript
 await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
 await BluetoothEscposPrinter.setBlob(0);
-await  BluetoothEscposPrinter.printText("广州俊烨\n\r",{
+await  BluetoothEscposPrinter.printText("Guangzhou Junye\n\r",{
   encoding:'GBK',
   codepage:0,
   widthtimes:3,
@@ -468,7 +473,7 @@ await  BluetoothEscposPrinter.printText("广州俊烨\n\r",{
   fonttype:1
 });
 await BluetoothEscposPrinter.setBlob(0);
-await  BluetoothEscposPrinter.printText("销售单\n\r",{
+await  BluetoothEscposPrinter.printText("Sales Receipt\n\r",{
   encoding:'GBK',
   codepage:0,
   widthtimes:0,
@@ -476,42 +481,42 @@ await  BluetoothEscposPrinter.printText("销售单\n\r",{
   fonttype:1
 });
 await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
-await  BluetoothEscposPrinter.printText("客户：零售客户\n\r",{});
-await  BluetoothEscposPrinter.printText("单号：xsd201909210000001\n\r",{});
-await  BluetoothEscposPrinter.printText("日期："+(dateFormat(new Date(), "yyyy-mm-dd h:MM:ss"))+"\n\r",{});
-await  BluetoothEscposPrinter.printText("销售员：18664896621\n\r",{});
+await  BluetoothEscposPrinter.printText("Customer: Retail Customer\n\r",{});
+await  BluetoothEscposPrinter.printText("Order No: xsd201909210000001\n\r",{});
+await  BluetoothEscposPrinter.printText("Date: "+(dateFormat(new Date(), "yyyy-mm-dd h:MM:ss"))+"\n\r",{});
+await  BluetoothEscposPrinter.printText("Salesperson: 18664896621\n\r",{});
 await  BluetoothEscposPrinter.printText("--------------------------------\n\r",{});
 let columnWidths = [12,6,6,8];
 await BluetoothEscposPrinter.printColumn(columnWidths,
   [BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.CENTER,BluetoothEscposPrinter.ALIGN.CENTER,BluetoothEscposPrinter.ALIGN.RIGHT],
-  ["商品",'数量','单价','金额'],{});
+  ["Item",'Qty','Price','Amount'],{});
 await BluetoothEscposPrinter.printColumn(columnWidths,
   [BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.CENTER,BluetoothEscposPrinter.ALIGN.RIGHT],
-  ["React-Native定制开发我是比较长的位置你稍微看看是不是这样?",'1','32000','32000'],{});
+  ["React-Native Custom Development - I am a relatively long line just to show text wrapping behavior",'1','32000','32000'],{});
     await  BluetoothEscposPrinter.printText("\n\r",{});
   await BluetoothEscposPrinter.printColumn(columnWidths,
   [BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.CENTER,BluetoothEscposPrinter.ALIGN.RIGHT],
-  ["React-Native定制开发我是比较长的位置你稍微看看是不是这样?",'1','32000','32000'],{});
+  ["React-Native Custom Development - I am a relatively long line just to show text wrapping behavior",'1','32000','32000'],{});
 await  BluetoothEscposPrinter.printText("\n\r",{});
 await  BluetoothEscposPrinter.printText("--------------------------------\n\r",{});
 await BluetoothEscposPrinter.printColumn([12,8,12],
   [BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.LEFT,BluetoothEscposPrinter.ALIGN.RIGHT],
-  ["合计",'2','64000'],{});
+  ["Total",'2','64000'],{});
 await  BluetoothEscposPrinter.printText("\n\r",{});
-await  BluetoothEscposPrinter.printText("折扣率：100%\n\r",{});
-await  BluetoothEscposPrinter.printText("折扣后应收：64000.00\n\r",{});
-await  BluetoothEscposPrinter.printText("会员卡支付：0.00\n\r",{});
-await  BluetoothEscposPrinter.printText("积分抵扣：0.00\n\r",{});
-await  BluetoothEscposPrinter.printText("支付金额：64000.00\n\r",{});
-await  BluetoothEscposPrinter.printText("结算账户：现金账户\n\r",{});
-await  BluetoothEscposPrinter.printText("备注：无\n\r",{});
-await  BluetoothEscposPrinter.printText("快递单号：无\n\r",{});
-await  BluetoothEscposPrinter.printText("打印时间："+(dateFormat(new Date(), "yyyy-mm-dd h:MM:ss"))+"\n\r",{});
+await  BluetoothEscposPrinter.printText("Discount Rate: 100%\n\r",{});
+await  BluetoothEscposPrinter.printText("Total Due (after disc): 64000.00\n\r",{});
+await  BluetoothEscposPrinter.printText("Member Card Payment: 0.00\n\r",{});
+await  BluetoothEscposPrinter.printText("Points Deducted: 0.00\n\r",{});
+await  BluetoothEscposPrinter.printText("Amount Paid: 64000.00\n\r",{});
+await  BluetoothEscposPrinter.printText("Settlement Account: Cash Account\n\r",{});
+await  BluetoothEscposPrinter.printText("Remarks: None\n\r",{});
+await  BluetoothEscposPrinter.printText("Tracking Number: None\n\r",{});
+await  BluetoothEscposPrinter.printText("Print Time: "+(dateFormat(new Date(), "yyyy-mm-dd h:MM:ss"))+"\n\r",{});
 await  BluetoothEscposPrinter.printText("--------------------------------\n\r",{});
-await  BluetoothEscposPrinter.printText("电话：\n\r",{});
-await  BluetoothEscposPrinter.printText("地址:\n\r\n\r",{});
+await  BluetoothEscposPrinter.printText("Tel: \n\r",{});
+await  BluetoothEscposPrinter.printText("Address:\n\r\n\r",{});
 await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.CENTER);
-await  BluetoothEscposPrinter.printText("欢迎下次光临\n\r\n\r\n\r",{});
+await  BluetoothEscposPrinter.printText("Thank you for your visit\n\r\n\r\n\r",{});
 await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
 ```
 

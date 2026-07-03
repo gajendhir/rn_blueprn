@@ -1,4 +1,4 @@
-package cn.jystudio.bluetooth.escpos.command.sdk;
+package info.dataspec.rnbluetprn.escpos.command.sdk;
 
 import android.graphics.*;
 
@@ -36,8 +36,8 @@ public class PrintPicture {
 
 
     /**
-     * 打印位图函数
-     * 此函数是将一行作为一个图片打印，这样处理不容易出错
+     * Print bitmap function
+     * This function prints one line as an image, which is less error-prone
      *
      * @param mBitmap
      * @param nWidth
@@ -45,7 +45,7 @@ public class PrintPicture {
      * @return
      */
     public static byte[] POS_PrintBMP(Bitmap mBitmap, int nWidth, int nMode, int leftPadding) {
-        // 先转黑白，再调用函数缩放位图
+        // Convert to grayscale first, then scale the bitmap
         int width = ((nWidth + 7) / 8) * 8;
         int height = mBitmap.getHeight() * width / mBitmap.getWidth();
         height = ((height + 7) / 8) * 8;
@@ -69,21 +69,21 @@ public class PrintPicture {
     }
 
     /**
-     * 使用下传位图打印图片
-     * 先收完再打印
+     * Print image using downloaded bitmap
+     * Receive fully before printing
      *
      * @param bmp
      * @return
      */
     public static byte[] Print_1D2A(Bitmap bmp) {
-
-			/*
-			 * 使用下传位图打印图片
-			 * 先收完再打印
-			 */
+        /*
+         * Print image using downloaded bitmap
+         * Receive fully before printing
+         */
         int width = bmp.getWidth();
         int height = bmp.getHeight();
-        byte data[] = new byte[1024 * 10];
+        int maxBytes = 4 + width * ((height + 7) / 8) + ((height + 7) / 8) * 8;
+        byte data[] = new byte[maxBytes];
         data[0] = 0x1D;
         data[1] = 0x2A;
         data[2] = (byte) ((width - 1) / 8 + 1);
@@ -93,9 +93,13 @@ public class PrintPicture {
         int i;
         int j;
         byte temp = 0;
+
+        int[] pixels = new int[width * height];
+        bmp.getPixels(pixels, 0, width, 0, 0, width, height);
+
         for (i = 0; i < width; i++) {
             for (j = 0; j < height; j++) {
-                if (bmp.getPixel(i, j) != -1) {
+                if (pixels[j * width + i] != -1) {
                     temp |= (0x80 >> k);
                 } // end if
                 k++;
@@ -110,7 +114,6 @@ public class PrintPicture {
                 temp = 0;
                 k = 0;
             }
-
         }
 
         if (width % 8 != 0) {
@@ -120,6 +123,12 @@ public class PrintPicture {
             for (k = 0; k < i * j; k++) {
                 data[position++] = 0;
             }
+        }
+
+        if (position < data.length) {
+            byte[] exactData = new byte[position];
+            System.arraycopy(data, 0, exactData, 0, position);
+            return exactData;
         }
         return data;
     }
@@ -186,12 +195,11 @@ public class PrintPicture {
         int nHeight = src.length / nWidth;
         int nBytesPerLine = nWidth / 8;
         byte[] data = new byte[nHeight * (8 + nBytesPerLine)];
-        boolean offset = false;
         int k = 0;
 
         for (int i = 0; i < nHeight; ++i) {
             int var10 = i * (8 + nBytesPerLine);
-            //GS v 0 m xL xH yL yH d1....dk 打印光栅位图
+            //GS v 0 m xL xH yL yH d1....dk Print raster bitmap
             data[var10 + 0] = 29;//GS
             data[var10 + 1] = 118;//v
             data[var10 + 2] = 48;//0
@@ -202,7 +210,16 @@ public class PrintPicture {
             data[var10 + 7] = 0;//yH
 
             for (int j = 0; j < nBytesPerLine; ++j) {
-                data[var10 + 8 + j] = (byte) (p0[src[k]] + p1[src[k + 1]] + p2[src[k + 2]] + p3[src[k + 3]] + p4[src[k + 4]] + p5[src[k + 5]] + p6[src[k + 6]] + src[k + 7]);
+                data[var10 + 8 + j] = (byte) (
+                    (src[k] << 7) |
+                    (src[k + 1] << 6) |
+                    (src[k + 2] << 5) |
+                    (src[k + 3] << 4) |
+                    (src[k + 4] << 3) |
+                    (src[k + 5] << 2) |
+                    (src[k + 6] << 1) |
+                    src[k + 7]
+                );
                 k += 8;
             }
         }
@@ -212,10 +229,10 @@ public class PrintPicture {
 
     public static byte[] pixToTscCmd(byte[] src) {
         byte[] data = new byte[src.length / 8];
-        int k = 0;
+        int j = 0;
 
-        for (int j = 0; k < data.length; ++k) {
-            byte temp = (byte) (p0[src[j]] + p1[src[j + 1]] + p2[src[j + 2]] + p3[src[j + 3]] + p4[src[j + 4]] + p5[src[j + 5]] + p6[src[j + 6]] + src[j + 7]);
+        for (int k = 0; k < data.length; ++k) {
+            int temp = (src[j] << 7) | (src[j + 1] << 6) | (src[j + 2] << 5) | (src[j + 3] << 4) | (src[j + 4] << 3) | (src[j + 5] << 2) | (src[j + 6] << 1) | src[j + 7];
             data[k] = (byte) (~temp);
             j += 8;
         }
@@ -224,10 +241,19 @@ public class PrintPicture {
     }
     public static byte[] pixToEscRastBitImageCmd(byte[] src) {
         byte[] data = new byte[src.length / 8];
-        int i = 0;
+        int k = 0;
 
-        for (int k = 0; i < data.length; ++i) {
-            data[i] = (byte) (p0[src[k]] + p1[src[k + 1]] + p2[src[k + 2]] + p3[src[k + 3]] + p4[src[k + 4]] + p5[src[k + 5]] + p6[src[k + 6]] + src[k + 7]);
+        for (int i = 0; i < data.length; ++i) {
+            data[i] = (byte) (
+                (src[k] << 7) |
+                (src[k + 1] << 6) |
+                (src[k + 2] << 5) |
+                (src[k + 3] << 4) |
+                (src[k + 4] << 3) |
+                (src[k + 5] << 2) |
+                (src[k + 6] << 1) |
+                src[k + 7]
+            );
             k += 8;
         }
 
@@ -239,13 +265,22 @@ public class PrintPicture {
         data[1] = (byte) (width / 8 / 256);
         data[2] = (byte) (height / 8 % 256);
         data[3] = (byte) (height / 8 / 256);
-        boolean k = false;
 
         for (int i = 0; i < width; ++i) {
             int var7 = 0;
 
             for (int j = 0; j < height / 8; ++j) {
-                data[4 + j + i * height / 8] = (byte) (p0[src[i + var7]] + p1[src[i + var7 + 1 * width]] + p2[src[i + var7 + 2 * width]] + p3[src[i + var7 + 3 * width]] + p4[src[i + var7 + 4 * width]] + p5[src[i + var7 + 5 * width]] + p6[src[i + var7 + 6 * width]] + src[i + var7 + 7 * width]);
+                int index = i + var7;
+                data[4 + j + i * height / 8] = (byte) (
+                    (src[index] << 7) |
+                    (src[index + 1 * width] << 6) |
+                    (src[index + 2 * width] << 5) |
+                    (src[index + 3 * width] << 4) |
+                    (src[index + 4 * width] << 3) |
+                    (src[index + 5 * width] << 2) |
+                    (src[index + 6 * width] << 1) |
+                    src[index + 7 * width]
+                );
                 var7 += 8 * width;
             }
         }

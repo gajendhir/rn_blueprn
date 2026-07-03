@@ -250,7 +250,7 @@ RCT_EXPORT_METHOD(rotate:(NSInteger *)rotate
                   withResolver:(RCTPromiseResolveBlock) resolve rejecter:(RCTPromiseRejectBlock) reject)
 {
     if(RNBluetoothManager.isConnected){
-        //    //取消/选择90度旋转打印
+        //    // Enable/disable 90 degree rotation print
        // public static byte[] ESC_V = new byte[] {ESC, 'V', 0x00 };
         NSMutableData *data = [[NSMutableData alloc] init];
         Byte rotateBytes[] = {(int)rotate};
@@ -454,7 +454,7 @@ RCT_EXPORT_METHOD(setBlob:(NSInteger) sp
                   withResolver:(RCTPromiseResolveBlock) resolve
                   rejecter:(RCTPromiseRejectBlock) reject)
 {
-    //\\    //选择/取消加粗指令
+    //\\    // Enable/disable bold printing
 //    public static byte[] ESC_G = new byte[] {ESC, 'G', 0x00 };
 //    public static byte[] ESC_E = new byte[] {ESC, 'E', 0x00 };
     //E+G

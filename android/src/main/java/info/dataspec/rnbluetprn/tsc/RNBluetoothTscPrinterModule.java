@@ -1,10 +1,10 @@
-package cn.jystudio.bluetooth.tsc;
+package info.dataspec.rnbluetprn.tsc;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
-import cn.jystudio.bluetooth.BluetoothService;
-import cn.jystudio.bluetooth.BluetoothServiceStateObserver;
+import info.dataspec.rnbluetprn.BluetoothService;
+import info.dataspec.rnbluetprn.BluetoothServiceStateObserver;
 import com.facebook.react.bridge.*;
 
 import java.util.Map;
@@ -64,27 +64,27 @@ implements BluetoothServiceStateObserver{
         }
         TscCommand tsc = new TscCommand();
         if(speed != null){
-            tsc.addSpeed(speed);//设置打印速度
+            tsc.addSpeed(speed);// Set print speed
         }
         if(density != null){
-            tsc.addDensity(density);//设置打印浓度
+            tsc.addDensity(density);// Set print density
         }
-        tsc.addSize(width,height); //设置标签尺寸，按照实际尺寸设置
-        tsc.addGap(gap);           //设置标签间隙，按照实际尺寸设置，如果为无间隙纸则设置为0
-         tsc.addDirection(direction);//设置打印方向
-        //设置原点坐标
+        tsc.addSize(width,height); // Set label size according to physical dimensions
+        tsc.addGap(gap);           // Set label gap according to physical dimensions, set to 0 for continuous paper
+         tsc.addDirection(direction);// Set print direction
+        // Set origin coordinates
         if (reference != null && reference.size() == 2) {
             tsc.addReference(reference.getInt(0), reference.getInt(1));
         } else {
             tsc.addReference(0, 0);
         }
-        tsc.addTear(enable); //撕纸模式开启
+        tsc.addTear(enable); // Enable tear-off mode
         if(home) {
             tsc.addBackFeed(16);
-            tsc.addHome();//走纸到开始位置
+            tsc.addHome();// Feed paper to the starting position
         }
-        tsc.addCls();// 清除打印缓冲区
-        //绘制简体中文
+        tsc.addCls();// Clear printer buffer
+        // Draw text
         for (int i = 0;texts!=null&& i < texts.size(); i++) {
             ReadableMap text = texts.getMap(i);
             String t = text.getString("text");
@@ -99,24 +99,24 @@ implements BluetoothServiceStateObserver{
             try {
                 byte[] temp = t.getBytes("UTF-8");
                 String temStr = new String(temp, "UTF-8");
-                t = new String(temStr.getBytes("GB2312"), "GB2312");//打印的文字
+                t = new String(temStr.getBytes("GB2312"), "GB2312");// Text to print
             } catch (Exception e) {
                 promise.reject("INVALID_TEXT", e);
                 return;
             }
 
-            tsc.addText(x, y, fonttype/*字体类型*/,
-                    rotation/*旋转角度*/, xscal/*横向放大*/, yscal/*纵向放大*/, t);
+            tsc.addText(x, y, fonttype/* Font type */,
+                    rotation/* Rotation angle */, xscal/* Horizontal magnification */, yscal/* Vertical magnification */, t);
 
             if(bold){
                 tsc.addText(x+1, y, fonttype,
-                        rotation, xscal, yscal, t/*这里的t可能需要替换成同等长度的空格*/);
+                        rotation, xscal, yscal, t/* t here might need to be replaced with space characters of equivalent length */);
                 tsc.addText(x, y+1, fonttype,
-                        rotation, xscal, yscal, t/*这里的t可能需要替换成同等长度的空格*/);
+                        rotation, xscal, yscal, t/* t here might need to be replaced with space characters of equivalent length */);
             }
         }
 
-        //绘制图片
+        // Draw images
         if(images != null){
             for (int i = 0; i < images.size(); i++) {
                 ReadableMap img = images.getMap(i);
@@ -170,15 +170,11 @@ implements BluetoothServiceStateObserver{
             }
         }
 
-        tsc.addPrint(1, 1); // 打印标签
+        tsc.addPrint(1, 1); // Print label
         if (sound) {
-            tsc.addSound(2, 100); //打印标签后 蜂鸣器响
+            tsc.addSound(2, 100); // Buzzer sounds after printing label
         }
-        Vector<Byte> bytes = tsc.getCommand();
-        byte[] tosend = new byte[bytes.size()];
-        for(int i=0;i<bytes.size();i++){
-            tosend[i]= bytes.get(i);
-        }
+        byte[] tosend = tsc.getCommand();
         if(sendDataByte(tosend)){
             promise.resolve(null);
         }else{

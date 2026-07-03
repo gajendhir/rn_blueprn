@@ -1,4 +1,4 @@
-package cn.jystudio.bluetooth;
+package info.dataspec.rnbluetprn;
 
 import java.util.Map;
 

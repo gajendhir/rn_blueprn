@@ -1,15 +1,16 @@
-package cn.jystudio.bluetooth.tsc;
+package info.dataspec.rnbluetprn.tsc;
 
 import android.graphics.Bitmap;
 import android.util.Log;
-import cn.jystudio.bluetooth.escpos.command.sdk.PrintPicture;
+import info.dataspec.rnbluetprn.escpos.command.sdk.PrintPicture;
 
 import java.io.UnsupportedEncodingException;
+import java.io.ByteArrayOutputStream;
 import java.util.Vector;
 
 public class TscCommand {
     private static final String DEBUG_TAG = "TSCCommand";
-    private Vector<Byte> Command = null;
+    private ByteArrayOutputStream Command = null;
 
     public static enum FOOT {
         F2(0), F5(1);
@@ -215,29 +216,26 @@ public class TscCommand {
 //    }
 
     public TscCommand() {
-        this.Command = new Vector(4096, 1024);
+        this.Command = new ByteArrayOutputStream(4096);
     }
 
     public TscCommand(int width, int height, int gap) {
-        this.Command = new Vector(4096, 1024);
+        this.Command = new ByteArrayOutputStream(4096);
         addSize(width, height);
         addGap(gap);
     }
 
     public void clrCommand() {
-        this.Command.clear();
+        this.Command.reset();
     }
 
     private void addStrToCommand(String str) {
-        byte[] bs = null;
         if (!str.equals("")) {
             try {
-                bs = str.getBytes("GB2312");
-            } catch (UnsupportedEncodingException e) {
+                byte[] bs = str.getBytes("GB2312");
+                this.Command.write(bs);
+            } catch (Exception e) {
                 e.printStackTrace();
-            }
-            for (int i = 0; i < bs.length; i++) {
-                this.Command.add(Byte.valueOf(bs[i]));
             }
         }
     }
@@ -378,7 +376,7 @@ public class TscCommand {
     }
 
     public void addQRCode(int x, int y, EEC level, int qrWidth, ROTATION rotation, String code) {
-        //var cmd = 'QRCODE 条码X方向起始点,条码Y方向起始点,纠错级别,二维码高度,A(A和M),旋转角度,M2（分为类型1和类型2）,S1 (s1-s8,默认s7),\"1231你好2421341325454353\"';
+        //var cmd = 'QRCODE X-origin, Y-origin, ECC Level, QR Code Height, A(A and M), Rotation, M2(Type 1 and Type 2), S1(s1-s8, default s7), "1231Hello2421341325454353"';
         String str = "QRCODE " + x + "," + y + "," + level.getValue() + "," + qrWidth + ",A," + rotation.getValue() + ",M2,S1,\"" + code + "\"\r\n";
         addStrToCommand(str);
     }
@@ -422,9 +420,10 @@ public class TscCommand {
             String str = "BITMAP " + x + "," + y + "," + width + "," + height + "," + mode.getValue() + ",";
             this.addStrToCommand(str);
             byte[] codecontent = PrintPicture.pixToTscCmd(src);
-
-            for (int k = 0; k < codecontent.length; ++k) {
-                this.Command.add(Byte.valueOf(codecontent[k]));
+            try {
+                this.Command.write(codecontent);
+            } catch (Exception e) {
+                e.printStackTrace();
             }
 
             Log.d("TSCCommand", "codecontent" + codecontent);
@@ -451,8 +450,8 @@ public class TscCommand {
         addStrToCommand(str);
     }
 
-    public Vector<Byte> getCommand() {
-        return this.Command;
+    public byte[] getCommand() {
+        return this.Command.toByteArray();
     }
 
     public void queryPrinterType() {
@@ -462,15 +461,15 @@ public class TscCommand {
     }
 
     public void queryPrinterStatus() {
-        this.Command.add(Byte.valueOf((byte) 27));
-        this.Command.add(Byte.valueOf((byte) 33));
-        this.Command.add(Byte.valueOf((byte) 63));
+        this.Command.write(27);
+        this.Command.write(33);
+        this.Command.write(63);
     }
 
     public void resetPrinter() {
-        this.Command.add(Byte.valueOf((byte) 27));
-        this.Command.add(Byte.valueOf((byte) 33));
-        this.Command.add(Byte.valueOf((byte) 82));
+        this.Command.write(27);
+        this.Command.write(33);
+        this.Command.write(82);
     }
 
     public void queryPrinterLife() {

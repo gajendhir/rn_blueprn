@@ -1,34 +1,22 @@
-buildscript {
-    repositories {
-        mavenCentral { url "https://jcenter.bintray.com/" }
-        maven {url "https://repo.spring.io/plugins-release/"}
-        mavenCentral()
-        maven {
-            // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
-            url "$rootDir/../node_modules/react-native/android"
-        }
-        maven {
-            url 'https://maven.google.com'
-        }
-        google()
-    }
+def safeExtGet(prop, fallback) {
+    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
 }
 
 apply plugin: 'com.android.library'
 
 android {
-    namespace = "cn.jystudio.bluetooth"
-
-    compileSdkVersion 35
+    namespace = "info.dataspec.rnbluetprn"
+    compileSdk = safeExtGet('compileSdkVersion', 35)
 
     defaultConfig {
-        minSdkVersion 24
-        compileSdkVersion 35
-        targetSdkVersion 35
+        minSdk = safeExtGet('minSdkVersion', 24)
+        targetSdk = safeExtGet('targetSdkVersion', 35)
     }
-    lintOptions {
+
+    lint {
         abortOnError false
     }
+
     sourceSets {
         main {
             aidl.srcDirs = ['src/main/java']
@@ -37,22 +25,17 @@ android {
 }
 
 repositories {
-    mavenCentral { url "https://jcenter.bintray.com/" }
-    maven {url "https://repo.spring.io/plugins-release/"}
+    google()
     mavenCentral()
     maven {
         // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
         url "$rootDir/../node_modules/react-native/android"
     }
-    maven {
-        url 'https://maven.google.com'
-    }
-    google()
 }
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'com.facebook.react:react-native:'  // From node_modules
-    implementation group: 'androidx.legacy', name: 'legacy-support-v4', version: '1.0.0'
+    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
     implementation 'com.google.zxing:core:3.5.3'
 }

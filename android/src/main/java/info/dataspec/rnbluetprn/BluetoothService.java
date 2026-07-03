@@ -1,5 +1,5 @@
 
-package cn.jystudio.bluetooth;
+package info.dataspec.rnbluetprn;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -208,102 +208,106 @@ public class BluetoothService {
             setName("ConnectThread");
             Map<String, Object> bundle = new HashMap<String, Object>();
 
-            // Always cancel discovery because it will slow down a connection
-            mAdapter.cancelDiscovery();
-
-            BluetoothSocket tmp = null;
-
-            // try to connect with socket inner method firstly.
-            for (int i = 1; i <= 3; i++) {
-                try {
-                    tmp = (BluetoothSocket) mmDevice.getClass().getMethod("createRfcommSocket", int.class).invoke(mmDevice, i);
-                } catch (Exception e) {
-                }
-                if (tmp != null) {
-                    mmSocket = tmp;
-                    break;
-                }
-            }
-
-            // try with given uuid
-            if (mmSocket == null) {
-                try {
-                    tmp = mmDevice.createRfcommSocketToServiceRecord(MY_UUID);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                    Log.e(TAG, "create() failed", e);
-                }
-                if (tmp == null) {
-                    Log.e(TAG, "create() failed: Socket NULL.");
-                    connectionFailed();
-                    return;
-                }
-            }
-            mmSocket = tmp;
-
-            // Make a connection to the BluetoothSocket
             try {
+                // Always cancel discovery because it will slow down a connection
+                try {
+                    mAdapter.cancelDiscovery();
+                } catch (Exception e) {
+                    Log.e(TAG, "cancelDiscovery failed", e);
+                }
+
+                BluetoothSocket tmp = null;
+
+                // try to connect with socket inner method firstly.
+                for (int i = 1; i <= 3; i++) {
+                    try {
+                        tmp = (BluetoothSocket) mmDevice.getClass().getMethod("createRfcommSocket", int.class).invoke(mmDevice, i);
+                    } catch (Exception e) {
+                    }
+                    if (tmp != null) {
+                        mmSocket = tmp;
+                        break;
+                    }
+                }
+
+                // try with given uuid
+                if (mmSocket == null) {
+                    try {
+                        tmp = mmDevice.createRfcommSocketToServiceRecord(MY_UUID);
+                    } catch (Exception e) {
+                        Log.e(TAG, "create() failed", e);
+                    }
+                    if (tmp == null) {
+                        Log.e(TAG, "create() failed: Socket NULL.");
+                        connectionFailed();
+                        return;
+                    }
+                }
+                mmSocket = tmp;
+
+                // Make a connection to the BluetoothSocket
                 // This is a blocking call and will only return on a
                 // successful connection or an exception
                 mmSocket.connect();
-            } catch (Exception e) {
-                e.printStackTrace();
-                connectionFailed();
-                // Close the socket
-                try {
-                    mmSocket.close();
-                } catch (Exception e2) {
-                    Log.e(TAG, "unable to close() socket during connection failure", e2);
-                }
-                return;
-            }
 
+                Log.d(TAG, "create ConnectedThread");
+                InputStream tmpIn = null;
+                OutputStream tmpOut = null;
 
-            Log.d(TAG, "create ConnectedThread");
-            InputStream tmpIn = null;
-            OutputStream tmpOut = null;
-
-            // Get the BluetoothSocket input and output streams
-            try {
+                // Get the BluetoothSocket input and output streams
                 tmpIn = mmSocket.getInputStream();
                 tmpOut = mmSocket.getOutputStream();
-            } catch (IOException e) {
-                Log.e(TAG, "temp sockets not created", e);
-            }
 
-            mmInStream = tmpIn;
-            mmOutStream = tmpOut;
+                mmInStream = tmpIn;
+                mmOutStream = tmpOut;
 
-            bundle.put(DEVICE_NAME, mmDevice.getName());
-            bundle.put(DEVICE_ADDRESS, mmDevice.getAddress());
-            setState(STATE_CONNECTED, bundle);
-
-            Log.i(TAG, "Connected");
-            int bytes;
-
-            //keep the address of last connected device and get this address directly in the .js code
-            mLastConnectedDeviceAddress = mmDevice.getAddress();
-
-            // Keep listening to the InputStream while connected
-            while (true) {
+                String deviceName = "";
                 try {
-                    byte[] buffer = new byte[256];
-                    // Read from the InputStream
-                    bytes = mmInStream.read(buffer);
-                    if (bytes > 0) {
-                        // Send the obtained bytes to the UI Activity
-                        bundle = new HashMap<String, Object>();
-                        bundle.put("bytes", bytes);
-                        infoObervers(MESSAGE_READ, bundle);
-                    } else {
-                        Log.e(TAG, "disconnected");
+                    deviceName = mmDevice.getName();
+                } catch (SecurityException se) {
+                    deviceName = mmDevice.getAddress();
+                }
+                bundle.put(DEVICE_NAME, deviceName);
+                bundle.put(DEVICE_ADDRESS, mmDevice.getAddress());
+                setState(STATE_CONNECTED, bundle);
+
+                Log.i(TAG, "Connected");
+                int bytes;
+
+                //keep the address of last connected device and get this address directly in the .js code
+                mLastConnectedDeviceAddress = mmDevice.getAddress();
+
+                // Keep listening to the InputStream while connected
+                while (true) {
+                    try {
+                        byte[] buffer = new byte[256];
+                        // Read from the InputStream
+                        bytes = mmInStream.read(buffer);
+                        if (bytes > 0) {
+                            // Send the obtained bytes to the UI Activity
+                            bundle = new HashMap<String, Object>();
+                            bundle.put("bytes", bytes);
+                            infoObervers(MESSAGE_READ, bundle);
+                        } else {
+                            Log.e(TAG, "disconnected");
+                            connectionLost();
+                            break;
+                        }
+                    } catch (IOException e) {
+                        Log.e(TAG, "disconnected", e);
                         connectionLost();
                         break;
                     }
-                } catch (IOException e) {
-                    Log.e(TAG, "disconnected", e);
-                    connectionLost();
-                    break;
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "ConnectThread failed", e);
+                connectionFailed();
+                if (mmSocket != null) {
+                    try {
+                        mmSocket.close();
+                    } catch (Exception e2) {
+                        Log.e(TAG, "unable to close() socket during connection failure", e2);
+                    }
                 }
             }
             Log.i(TAG, "ConnectedThread End");
@@ -317,7 +321,7 @@ public class BluetoothService {
         public void write(byte[] buffer) {
             try {
                 mmOutStream.write(buffer);
-                mmOutStream.flush();//清空缓存
+                mmOutStream.flush();// Flush output stream buffer
                /* if (buffer.length > 3000) //
                 {
                   byte[] readData = new byte[1];

@@ -1014,7 +1014,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.jystudio.bluetooth.escpos;
+				PRODUCT_BUNDLE_IDENTIFIER = info.dataspec.rnbluetprn.escpos;
 				PRODUCT_NAME = examples;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
@@ -1037,7 +1037,7 @@
 					"-ObjC",
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = cn.jystudio.bluetooth.escpos;
+				PRODUCT_BUNDLE_IDENTIFIER = info.dataspec.rnbluetprn.escpos;
 				PRODUCT_NAME = examples;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
