@@ -27,6 +27,8 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
     public static final int WIDTH_58 = 384;
     public static final int WIDTH_80 = 576;
+    /** Single-byte Latin default (was GBK). Pass options.encoding + options.codepage for anything else. */
+    private static final String DEFAULT_ENCODING = "ISO-8859-1";
     private final ReactApplicationContext reactContext;
     /******************************************************************************************************/
 
@@ -63,7 +65,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_PrtInit())){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -72,7 +74,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_PrtAndFeedPaper(feed))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -81,7 +83,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_LeftSP(sp))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -92,7 +94,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             command = PrinterCommand.POS_Set_LineSpace(sp);
         }
         if(command==null || !sendDataByte(command)){
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }else{
             promise.resolve(null);
         }
@@ -107,7 +109,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_UnderLine(line))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -124,7 +126,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_S_Align(align))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -132,13 +134,13 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
     @ReactMethod
     public void printText(String text, @Nullable  ReadableMap options, final Promise promise) {
         try {
-            String encoding = "GBK";
+            String encoding = DEFAULT_ENCODING;
             int codepage = 0;
             int widthTimes = 0;
             int heigthTimes=0;
             int fonttype=0;
             if(options!=null) {
-                encoding = options.hasKey("encoding") ? options.getString("encoding") : "GBK";
+                encoding = options.hasKey("encoding") ? options.getString("encoding") : DEFAULT_ENCODING;
                 codepage = options.hasKey("codepage") ? options.getInt("codepage") : 0;
                 widthTimes = options.hasKey("widthtimes") ? options.getInt("widthtimes") : 0;
                 heigthTimes = options.hasKey("heigthtimes") ? options.getInt("heigthtimes") : 0;
@@ -154,7 +156,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             if (sendDataByte(bytes)) {
                 promise.resolve(null);
             } else {
-                promise.reject("COMMAND_NOT_SEND");
+                rejectSend(promise);
             }
         }catch (Exception e){
             promise.reject(e.getMessage(),e);
@@ -178,13 +180,13 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
                 return;
             }
 
-        String encoding = "GBK";
+        String encoding = DEFAULT_ENCODING;
         int codepage = 0;
         int widthTimes = 0;
         int heigthTimes = 0;
         int fonttype = 0;
         if (options != null) {
-            encoding = options.hasKey("encoding") ? options.getString("encoding") : "GBK";
+            encoding = options.hasKey("encoding") ? options.getString("encoding") : DEFAULT_ENCODING;
             codepage = options.hasKey("codepage") ? options.getInt("codepage") : 0;
             widthTimes = options.hasKey("widthtimes") ? options.getInt("widthtimes") : 0;
             heigthTimes = options.hasKey("heigthtimes") ? options.getInt("heigthtimes") : 0;
@@ -300,7 +302,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 //                byte[] toPrint = rowsToPrint[i].toString().getBytes("UTF-8");
 //                String text = new String(toPrint, Charset.forName(encoding));
                 if (!sendDataByte(PrinterCommand.POS_Print_Text(rowsToPrint[i].toString(), encoding, codepage, widthTimes, heigthTimes, fonttype))) {
-                    promise.reject("COMMAND_NOT_SEND");
+                    rejectSend(promise);
                     return;
                 }
             }catch (Exception e){
@@ -369,7 +371,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_Rotate(rotate))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -378,7 +380,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sendDataByte(PrinterCommand.POS_Set_Bold(weight))){
             promise.resolve(null);
         }else{
-            promise.reject("COMMAND_NOT_SEND");
+            rejectSend(promise);
         }
     }
 
@@ -420,7 +422,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             if (sendDataByte(data)) {
                 promise.resolve(null);
             } else {
-                promise.reject("COMMAND_NOT_SEND");
+                rejectSend(promise);
             }
         } catch (Exception e) {
             promise.reject(e.getMessage(), e);
@@ -461,8 +463,40 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if (data==null || mService.getState() != BluetoothService.STATE_CONNECTED) {
             return false;
         }
-        mService.write(data);
-        return true;
+        return mService.write(data);
+    }
+
+    /** NOT_CONNECTED when there is no live connection, WRITE_FAILED when a write was attempted and failed. */
+    private void rejectSend(Promise promise) {
+        if (mService.getState() != BluetoothService.STATE_CONNECTED) {
+            promise.reject("NOT_CONNECTED", "Printer is not connected");
+        } else {
+            promise.reject("WRITE_FAILED", "Writing to the printer failed");
+        }
+    }
+
+    /**
+     * Sends a complete, app-built ESC/POS byte buffer in one write: one promise = one bill.
+     * @param base64Bytes the raw bytes, base64 encoded
+     */
+    @ReactMethod
+    public void printRaw(String base64Bytes, final Promise promise) {
+        byte[] data;
+        try {
+            data = Base64.decode(base64Bytes, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            promise.reject("INVALID_BASE64", "printRaw expects base64 encoded bytes");
+            return;
+        }
+        if (data.length == 0) {
+            promise.resolve(null);
+            return;
+        }
+        if (sendDataByte(data)) {
+            promise.resolve(null);
+        } else {
+            rejectSend(promise);
+        }
     }
 
     // Determine Chinese characters and symbols based on Unicode encoding

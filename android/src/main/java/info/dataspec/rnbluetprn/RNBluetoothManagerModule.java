@@ -10,7 +10,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import android.util.Log;
 
@@ -177,23 +176,21 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
         if(adapter == null){
             promise.reject(EVENT_BLUETOOTH_NOT_SUPPORT);
         }else {
-            cancelDisCovery();
-            
+            // The app requests permissions (PermissionsAndroid) before calling scanDevices;
+            // the library only checks and reports.
             if (android.os.Build.VERSION.SDK_INT >= 31) {
-                if (ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_DENIED ||
-                    ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_DENIED) {
-                    ActivityCompat.requestPermissions(reactContext.getCurrentActivity(),
-                            new String[]{android.Manifest.permission.BLUETOOTH_SCAN, android.Manifest.permission.BLUETOOTH_CONNECT},
-                            1);
+                if (ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
+                    ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                    promise.reject("PERMISSION_DENIED", "BLUETOOTH_SCAN and BLUETOOTH_CONNECT must be granted before scanning");
+                    return;
                 }
             } else {
-                int permissionChecked = ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.ACCESS_COARSE_LOCATION);
-                if (permissionChecked == PackageManager.PERMISSION_DENIED) {
-                    ActivityCompat.requestPermissions(reactContext.getCurrentActivity(),
-                            new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
-                            1);
+                if (ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    promise.reject("PERMISSION_DENIED", "ACCESS_COARSE_LOCATION must be granted before scanning");
+                    return;
                 }
             }
+            cancelDisCovery();
 
             try {
                 pairedDeivce = new JSONArray();

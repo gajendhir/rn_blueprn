@@ -374,7 +374,7 @@ public class PrinterCommand {
 
         byte[] bCodeData = null;
         try {
-            bCodeData = str.getBytes("GBK");
+            bCodeData = str.getBytes("ISO-8859-1");
 
         } catch (UnsupportedEncodingException e) {
             e.printStackTrace();
@@ -415,7 +415,7 @@ public class PrinterCommand {
 
         byte[] bCodeData = null;
         try {
-            bCodeData = str.getBytes("GBK");
+            bCodeData = str.getBytes("ISO-8859-1");
 
         } catch (UnsupportedEncodingException e) {
             e.printStackTrace();
@@ -464,7 +464,7 @@ public class PrinterCommand {
 
         byte[] strData = null;
         try {
-            strData = str.getBytes("GBK");
+            strData = str.getBytes("ISO-8859-1");
         } catch (UnsupportedEncodingException e) {
             e.printStackTrace();
             return null;

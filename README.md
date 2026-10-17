@@ -5,7 +5,8 @@ This project is a modern, updated, and optimized fork of the original [react-nat
 ### Key Enhancements & Modernizations:
 - **Gradle 8+ & AGP 8+ Compatibility**: Updated build configuration files to comply with recent Android Gradle Plugin specifications (e.g. using `compileSdk`, `minSdk`, and `targetSdk` with `safeExtGet` overrides) so the library integrates seamlessly into modern host projects.
 - **Android 12/14/15 Compliance**: 
-  - Dynamically checks and requests Bluetooth scan and connect permissions (`BLUETOOTH_SCAN` and `BLUETOOTH_CONNECT`) on API 31+.
+  - Checks `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` (API 31+) or `ACCESS_COARSE_LOCATION` (older) before scanning and rejects with `PERMISSION_DENIED` if missing. **The app must request them first** (e.g. `PermissionsAndroid`); the library no longer prompts.
+  - Location permissions are declared with `maxSdkVersion="30"`, and `BLUETOOTH_SCAN` with `neverForLocation`.
   - Safely registers context BroadcastReceivers with export flags (`Context.RECEIVER_EXPORTED`) on API 33+ to avoid crashes on Android 14+.
   - Declares component exports (`android:exported="true"`) for activities defining intent filters in the examples manifest.
   - Safe exception handling to catch runtime `SecurityException` errors and reject promises gracefully rather than crashing.
@@ -405,6 +406,12 @@ let options = {
 ### BluetoothEscposPrinter ###
   the printer for receipt printing, following ESC/POS command.
 
+#### printRaw(String base64Bytes) ####
+  send a complete ESC/POS byte buffer in one write. One promise = one print job. Resolves only after every byte was written and flushed.
+
+#### Errors (since 0.2.0) ####
+  print promises reject with `NOT_CONNECTED` (no live connection) or `WRITE_FAILED` (write failed; the connection is dropped and `EVENT_CONNECTION_LOST` is emitted). Fire-and-forget methods (`printPic`, `printBarCode`, `openDrawer`, `cutOnePoint`) return no promise and cannot report failure; use `printRaw` for anything that must be confirmed.
+
 #### printerInit() ####
   init the printer.
 
@@ -426,7 +433,7 @@ let options = {
 
 #### printText(String text, ReadableMap options) ####
   print text, options as following:
-  * encoding => text encoding,default GBK.
+  * encoding => text encoding, default `ISO-8859-1` (was GBK before 0.2.0; pass `encoding` + `codepage` explicitly for non-Latin text).
   * codepage => codepage using, default 0.
   * widthtimes => text font mul times in width, default 0.
   * heigthTimes => text font mul times in height, default 0.

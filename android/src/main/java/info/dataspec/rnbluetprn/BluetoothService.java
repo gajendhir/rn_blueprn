@@ -158,17 +158,20 @@ public class BluetoothService {
      * Write to the ConnectedThread in an unsynchronized manner
      *
      * @param out The bytes to write
+     * @return true only if every byte was written and flushed to the socket;
+     *         false if not connected or the write failed (connection is then dropped
+     *         and a connection-lost event is emitted)
      * @see ConnectedThread#write(byte[])
      */
-    public void write(byte[] out) {
+    public boolean write(byte[] out) {
         // Create temporary object
         ConnectedThread r;
         // Synchronize a copy of the ConnectedThread
         synchronized (this) {
-            if (mState != STATE_CONNECTED) return;
+            if (mState != STATE_CONNECTED) return false;
             r = mConnectedThread;
         }
-        r.write(out);
+        return r != null && r.write(out);
     }
 
     /**
@@ -196,6 +199,15 @@ public class BluetoothService {
         private BluetoothSocket mmSocket;
         private InputStream mmInStream;
         private OutputStream mmOutStream;
+        // connection-lost must be reported once per thread, whichever path detects it first
+        private final java.util.concurrent.atomic.AtomicBoolean mLostNotified =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        private void notifyLost() {
+            if (mLostNotified.compareAndSet(false, true)) {
+                connectionLost();
+            }
+        }
 
         public ConnectedThread(BluetoothDevice device) {
             mmDevice = device;
@@ -290,12 +302,12 @@ public class BluetoothService {
                             infoObervers(MESSAGE_READ, bundle);
                         } else {
                             Log.e(TAG, "disconnected");
-                            connectionLost();
+                            notifyLost();
                             break;
                         }
                     } catch (IOException e) {
                         Log.e(TAG, "disconnected", e);
-                        connectionLost();
+                        notifyLost();
                         break;
                     }
                 }
@@ -317,22 +329,28 @@ public class BluetoothService {
          * Write to the connected OutStream.
          *
          * @param buffer The bytes to write
+         * @return true if written and flushed; false on failure (socket is closed and
+         *         the connection-lost event is emitted)
          */
-        public void write(byte[] buffer) {
+        public synchronized boolean write(byte[] buffer) {
+            if (mmOutStream == null) {
+                return false;
+            }
             try {
                 mmOutStream.write(buffer);
                 mmOutStream.flush();// Flush output stream buffer
-               /* if (buffer.length > 3000) //
-                {
-                  byte[] readData = new byte[1];
-                  SPPReadTimeout(readData, 1, 5000);
-                }*/
-                Log.i("BTPWRITE", new String(buffer, "GBK"));
                 Map<String, Object> bundle = new HashMap<String, Object>();
                 bundle.put("bytes", buffer);
                 infoObervers(MESSAGE_WRITE, bundle);
+                return true;
             } catch (IOException e) {
                 Log.e(TAG, "Exception during write", e);
+                try {
+                    mmSocket.close();
+                } catch (Exception ignored) {
+                }
+                notifyLost();
+                return false;
             }
         }
 
@@ -346,10 +364,14 @@ public class BluetoothService {
 
         public void cancel() {
             try {
-                mmSocket.close();
-                connectionLost();
+                if (mmSocket != null) {
+                    mmSocket.close();
+                }
             } catch (IOException e) {
                 Log.e(TAG, "close() of connect socket failed", e);
+            }
+            if (mmOutStream != null) {
+                notifyLost();
             }
         }
     }

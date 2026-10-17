@@ -290,8 +290,7 @@ implements BluetoothServiceStateObserver{
         if (mService.getState() != BluetoothService.STATE_CONNECTED) {
             return false;
         }
-        mService.write(data);
-        return true;
+        return mService.write(data);
     }
 
     @Override
