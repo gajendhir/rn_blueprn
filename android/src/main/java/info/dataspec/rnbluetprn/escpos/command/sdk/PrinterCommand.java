@@ -377,7 +377,7 @@ public class PrinterCommand {
             bCodeData = str.getBytes("ISO-8859-1");
 
         } catch (UnsupportedEncodingException e) {
-            e.printStackTrace();
+            android.util.Log.e("PrinterCommand", "encoding failed", e);
             return null;
         }
 
@@ -418,7 +418,7 @@ public class PrinterCommand {
             bCodeData = str.getBytes("ISO-8859-1");
 
         } catch (UnsupportedEncodingException e) {
-            e.printStackTrace();
+            android.util.Log.e("PrinterCommand", "encoding failed", e);
             return null;
         }
 
@@ -466,7 +466,7 @@ public class PrinterCommand {
         try {
             strData = str.getBytes("ISO-8859-1");
         } catch (UnsupportedEncodingException e) {
-            e.printStackTrace();
+            android.util.Log.e("PrinterCommand", "encoding failed", e);
             return null;
         }
 

@@ -16,26 +16,17 @@ android {
     lint {
         abortOnError false
     }
-
-    sourceSets {
-        main {
-            aidl.srcDirs = ['src/main/java']
-        }
-    }
 }
 
 repositories {
     google()
     mavenCentral()
-    maven {
-        // All of React Native (JS, Obj-C sources, Android binaries) is installed from npm
-        url "$rootDir/../node_modules/react-native/android"
-    }
 }
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    implementation 'com.facebook.react:react-native:'  // From node_modules
-    implementation 'androidx.legacy:legacy-support-v4:1.0.0'
+    // version is supplied by the host app's React Native Gradle plugin
+    implementation 'com.facebook.react:react-android'
+    implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.zxing:core:3.5.3'
 }

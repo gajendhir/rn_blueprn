@@ -60,7 +60,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
     // Return Intent extra
     public static String EXTRA_DEVICE_ADDRESS = "device_address";
 
-    private static final Map<String, Promise> promiseMap = Collections.synchronizedMap(new HashMap<String, Promise>());
+    private final Map<String, Promise> promiseMap = Collections.synchronizedMap(new HashMap<String, Promise>());
     private static final String PROMISE_ENABLE_BT = "ENABLE_BT";
     private static final String PROMISE_SCAN = "SCAN";
     private static final String PROMISE_CONNECT = "CONNECT";
@@ -88,6 +88,19 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
         } else {
             this.reactContext.registerReceiver(discoverReceiver, filter);
         }
+    }
+
+    @Override
+    public void invalidate() {
+        super.invalidate();
+        try {
+            reactContext.unregisterReceiver(discoverReceiver);
+        } catch (IllegalArgumentException e) {
+            // already unregistered
+        }
+        reactContext.removeActivityEventListener(this);
+        mService.removeStateObserver(this);
+        mService.stop();
     }
 
     @Override
@@ -121,9 +134,18 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
     }
 
 
+    /** Stores a pending promise; an older one for the same operation is rejected so it always settles. */
+    private void setPending(String key, Promise promise) {
+        Promise older = promiseMap.put(key, promise);
+        if (older != null) {
+            older.reject("SUPERSEDED", "Replaced by a newer call of the same operation");
+        }
+    }
+
     @ReactMethod
     public void enableBluetooth(final Promise promise) {
         BluetoothAdapter adapter = this.getBluetoothAdapter();
+        try {
         if(adapter == null){
             promise.reject(EVENT_BLUETOOTH_NOT_SUPPORT);
         }else if (!adapter.isEnabled()) {
@@ -131,7 +153,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
             // setupChat() will then be called during onActivityResult
             Intent enableIntent = new Intent(
                     BluetoothAdapter.ACTION_REQUEST_ENABLE);
-            promiseMap.put(PROMISE_ENABLE_BT, promise);
+            setPending(PROMISE_ENABLE_BT, promise);
             this.reactContext.startActivityForResult(enableIntent, REQUEST_ENABLE_BT, Bundle.EMPTY);
         } else {
             WritableArray pairedDeivce =Arguments.createArray();
@@ -146,8 +168,11 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                     //ignore.
                 }
             }
-            Log.d(TAG, "ble Enabled");
             promise.resolve(pairedDeivce);
+        }
+        } catch (SecurityException se) {
+            promiseMap.remove(PROMISE_ENABLE_BT);
+            rejectPermission(promise, se);
         }
     }
 
@@ -160,7 +185,11 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
             if (mService != null && mService.getState() != BluetoothService.STATE_NONE) {
                 mService.stop();
             }
-            promise.resolve(!adapter.isEnabled() || adapter.disable());
+            try {
+                promise.resolve(!adapter.isEnabled() || adapter.disable());
+            } catch (SecurityException se) {
+                rejectPermission(promise, se);
+            }
         }
     }
 
@@ -185,10 +214,20 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                     return;
                 }
             } else {
-                if (ContextCompat.checkSelfPermission(reactContext, android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                    promise.reject("PERMISSION_DENIED", "ACCESS_COARSE_LOCATION must be granted before scanning");
+                // Android 10+ returns no discovery results with coarse location only
+                String location = android.os.Build.VERSION.SDK_INT >= 29
+                        ? android.Manifest.permission.ACCESS_FINE_LOCATION
+                        : android.Manifest.permission.ACCESS_COARSE_LOCATION;
+                if (ContextCompat.checkSelfPermission(reactContext, location) != PackageManager.PERMISSION_GRANTED) {
+                    promise.reject("PERMISSION_DENIED", location + " must be granted before scanning");
                     return;
                 }
+            }
+            // A scan is already running: hand it over to this call. Cancelling and restarting
+            // would let the old scan's "discovery finished" broadcast end the new one early.
+            if (promiseMap.containsKey(PROMISE_SCAN) && adapter.isDiscovering()) {
+                setPending(PROMISE_SCAN, promise);
+                return;
             }
             cancelDisCovery();
 
@@ -214,7 +253,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                     promise.reject("DISCOVER", "NOT_STARTED");
                     cancelDisCovery();
                 } else {
-                    promiseMap.put(PROMISE_SCAN, promise);
+                    setPending(PROMISE_SCAN, promise);
                 }
             } catch (SecurityException se) {
                 promise.reject("PERMISSION_DENIED", "Bluetooth permission denied: " + se.getMessage());
@@ -226,11 +265,17 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void connect(String address, final Promise promise) {
+        if (rejectBadAddress(address, promise)) return;
         BluetoothAdapter adapter = this.getBluetoothAdapter();
         if (adapter!=null && adapter.isEnabled()) {
-            BluetoothDevice device = adapter.getRemoteDevice(address);
-            promiseMap.put(PROMISE_CONNECT, promise);
-            mService.connect(device);
+            try {
+                BluetoothDevice device = adapter.getRemoteDevice(address);
+                setPending(PROMISE_CONNECT, promise);
+                mService.connect(device);
+            } catch (SecurityException se) {
+                promiseMap.remove(PROMISE_CONNECT);
+                rejectPermission(promise, se);
+            }
         } else {
             promise.reject("BT NOT ENABLED");
         }
@@ -239,13 +284,13 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void disconnect(String address, final Promise promise){
+        if (rejectBadAddress(address, promise)) return;
         BluetoothAdapter adapter = this.getBluetoothAdapter();
         if (adapter!=null && adapter.isEnabled()) {
-            BluetoothDevice device = adapter.getRemoteDevice(address);
             try {
                 mService.stop();
             } catch (Exception e) {
-                Log.e(TAG, e.getMessage());
+                Log.e(TAG, "Bluetooth operation failed", e);
             }
             promise.resolve(address);
         } else {
@@ -256,6 +301,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void unpair(String address,final Promise promise){
+        if (rejectBadAddress(address, promise)) return;
         BluetoothAdapter adapter = this.getBluetoothAdapter();
         if (adapter!=null && adapter.isEnabled()) {
             BluetoothDevice device = adapter.getRemoteDevice(address);
@@ -265,6 +311,16 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
             promise.reject("BT NOT ENABLED");
         }
 
+    }
+
+    private boolean rejectBadAddress(String address, Promise promise) {
+        if (BluetoothAdapter.checkBluetoothAddress(address)) return false;
+        promise.reject("INVALID_ARGUMENT", "Not a Bluetooth address: " + address);
+        return true;
+    }
+
+    private void rejectPermission(Promise promise, SecurityException se) {
+        promise.reject("PERMISSION_DENIED", "Bluetooth permission denied: " + se.getMessage());
     }
 
 
@@ -321,7 +377,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                     .getMethod("removeBond", (Class[]) null);
             m.invoke(device, (Object[]) null);
         } catch (Exception e) {
-            Log.e(TAG, e.getMessage());
+            Log.e(TAG, "Bluetooth operation failed", e);
         }
     }
 
@@ -331,7 +387,6 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
             if (adapter!=null && adapter.isDiscovering()) {
                 adapter.cancelDiscovery();
             }
-            Log.d(TAG, "Discover canceled");
         } catch (Exception e) {
             //ignore
         }
@@ -341,7 +396,6 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
     @Override
     public void onActivityResult(Activity activity, int requestCode, int resultCode, Intent data) {
         BluetoothAdapter adapter = this.getBluetoothAdapter();
-        Log.d(TAG, "onActivityResult " + resultCode);
         switch (requestCode) {
             case REQUEST_CONNECT_DEVICE: {
                 // When DeviceListActivity returns with a device to connect
@@ -365,6 +419,7 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                 if (resultCode == Activity.RESULT_OK && promise != null) {
                     // Bluetooth is now enabled, so set up a session
                     if(adapter!=null){
+                        try {
                         WritableArray pairedDeivce =Arguments.createArray();
                         Set<BluetoothDevice> boundDevices = adapter.getBondedDevices();
                         for (BluetoothDevice d : boundDevices) {
@@ -378,13 +433,15 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                             }
                         }
                         promise.resolve(pairedDeivce);
+                        } catch (SecurityException se) {
+                            rejectPermission(promise, se);
+                        }
                     } else {
                         promise.resolve(null);
                     }
 
                 } else {
                     // User did not enable Bluetooth or an error occured
-                    Log.d(TAG, "BT not enabled");
                     if (promise != null) {
                         promise.reject("ERR", new Exception("BT NOT ENABLED"));
                     }
@@ -429,7 +486,6 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
         @Override
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            Log.d(TAG, "on receive:" + action);
             // When discovery finds a device
             if (BluetoothDevice.ACTION_FOUND.equals(action)) {
                 // Get the BluetoothDevice object from the Intent
@@ -480,7 +536,6 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
 
     @Override
     public void onBluetoothServiceStateChanged(int state, Map<String, Object> bundle) {
-        Log.d(TAG, "on bluetoothServiceStatChange:" + state);
         switch (state) {
             case BluetoothService.STATE_CONNECTED:
             case MESSAGE_DEVICE_NAME: {
@@ -488,12 +543,10 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
                 mConnectedDeviceName = (String) bundle.get(DEVICE_NAME);
                 Promise p = promiseMap.remove(PROMISE_CONNECT);
                 if (p == null) {
-                    Log.d(TAG, "No Promise found.");
                     WritableMap params = Arguments.createMap();
                     params.putString(DEVICE_NAME, mConnectedDeviceName);
                     emitRNEvent(EVENT_CONNECTED, params);
                 } else {
-                    Log.d(TAG, "Promise Resolve.");
                     p.resolve(mConnectedDeviceName);
                 }
 

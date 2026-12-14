@@ -3,7 +3,10 @@
 export type PrinterErrorCode =
   | 'NOT_CONNECTED' // no live connection to the printer
   | 'WRITE_FAILED' // bytes could not be written; the connection is dropped and EVENT_CONNECTION_LOST is emitted
-  | 'INVALID_BASE64' // printRaw only
+  | 'INVALID_BASE64' // printRaw, printPic
+  | 'INVALID_IMAGE' // printPic only
+  | 'INVALID_ARGUMENT' // missing or out-of-range value, unknown encoding, bad address or label options
+  | 'PRINT_FAILED' // the job could not be built
   | 'COLUMN_WIDTHS_ALIGNS_AND_TEXTS_NOT_MATCH'
   | 'COLUNM_WIDTHS_TOO_LARGE';
 
@@ -28,12 +31,17 @@ export interface BluetoothManagerStatic {
   DEVICE_NAME: string;
 
   isBluetoothEnabled(): Promise<boolean>;
+  /**
+   * `enableBluetooth`, `scanDevices` and `connect` reject with `SUPERSEDED` if the same
+   * method is called again before they settle; the newer call carries on.
+   */
   /** Resolves with paired devices (each a JSON string `{name,address}`). */
   enableBluetooth(): Promise<string[]>;
   disableBluetooth(): Promise<boolean>;
   /**
    * Starts discovery. The app must already hold BLUETOOTH_SCAN + BLUETOOTH_CONNECT
-   * (Android 12+) or ACCESS_COARSE_LOCATION (older); otherwise rejects with
+   * (Android 12+), ACCESS_FINE_LOCATION (Android 10-11) or
+   * ACCESS_COARSE_LOCATION (older); otherwise rejects with
    * `PERMISSION_DENIED`. Resolves with a JSON string `{paired, found}`.
    */
   scanDevices(): Promise<string>;
@@ -85,7 +93,7 @@ export interface BluetoothEscposPrinterStatic {
     options?: TextOptions,
   ): Promise<void>;
   setWidth(width: number): void;
-  printPic(base64Image: string, options?: {width?: number; left?: number}): void;
+  printPic(base64Image: string, options?: {width?: number; left?: number}): Promise<void>;
   selfTest(cb?: (ok: boolean) => void): void;
   rotate(rotate: 0 | 1): Promise<void>;
   setBlob(weight: number): Promise<void>;
@@ -97,9 +105,9 @@ export interface BluetoothEscposPrinterStatic {
     height: number,
     hriFontType: number,
     hriFontPosition: number,
-  ): void;
-  openDrawer(mode: number, time1: number, time2: number): void;
-  cutOnePoint(): void;
+  ): Promise<void>;
+  openDrawer(mode: number, time1: number, time2: number): Promise<void>;
+  cutOnePoint(): Promise<void>;
 }
 
 /** TSC label printer; not typed in detail. */

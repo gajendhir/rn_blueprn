@@ -2,63 +2,48 @@
 
 This project is a modern, updated, and optimized fork of the original [react-native-bluetooth-escpos-printer](https://github.com/januslo/react-native-bluetooth-escpos-printer) by [januslo](https://github.com/januslo). It has been updated to maintain compatibility with modern Android versions, Gradle configurations, and React Native architectures.
 
-### Key Enhancements & Modernizations:
-- **Gradle 8+ & AGP 8+ Compatibility**: Updated build configuration files to comply with recent Android Gradle Plugin specifications (e.g. using `compileSdk`, `minSdk`, and `targetSdk` with `safeExtGet` overrides) so the library integrates seamlessly into modern host projects.
-- **Android 12/14/15 Compliance**: 
-  - Checks `BLUETOOTH_SCAN` / `BLUETOOTH_CONNECT` (API 31+) or `ACCESS_COARSE_LOCATION` (older) before scanning and rejects with `PERMISSION_DENIED` if missing. **The app must request them first** (e.g. `PermissionsAndroid`); the library no longer prompts.
-  - Location permissions are declared with `maxSdkVersion="30"`, and `BLUETOOTH_SCAN` with `neverForLocation`.
-  - Safely registers context BroadcastReceivers with export flags (`Context.RECEIVER_EXPORTED`) on API 33+ to avoid crashes on Android 14+.
-  - Declares component exports (`android:exported="true"`) for activities defining intent filters in the examples manifest.
-  - Safe exception handling to catch runtime `SecurityException` errors and reject promises gracefully rather than crashing.
-- **Performance Optimizations**:
-  - Replaced the synchronized, slow, object-boxing `Vector<Byte>` structure with an unsynchronized, fast `ByteArrayOutputStream` for assembling printer commands.
-  - Optimized image processing to query pixels in bulk via `Bitmap.getPixels()` rather than nesting JNI `getPixel(x, y)` lookups.
-  - Replaced slow static array translations with fast bitwise shifts, and fixed a buffer overflow crash on larger image prints.
+### What changed from upstream
+- Gradle 8 / AGP 8 build (`safeExtGet` SDK overrides), Android 12-15 permission model, `RECEIVER_EXPORTED` receivers on API 33+.
+- Faster byte assembly (`ByteArrayOutputStream`) and bulk bitmap pixel reads.
+- Print promises report real results (`NOT_CONNECTED` / `WRITE_FAILED`), `printRaw`, TypeScript types (0.2.0).
+- Default text encoding is `ISO-8859-1` (was GBK). iOS support was removed.
 
-React-Native plugin for the bluetooth ESC/POS & TSC printers.
+React Native library for printing to Bluetooth ESC/POS (receipt) and TSC (label) printers. **Android only** (Bluetooth Classic / SPP printers).
 
 [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+## Requirements
+- React Native >= 0.76 (community CLI), Android minSdk 24. Works with the New Architecture through RN's interop layer (legacy `NativeModules`) and with the old architecture.
+- Not published on npm; install from a local path or git (see below).
+
 ## Installation
-### Step 1 ###
-
-Install via npm:
 ```bash
-npm install rn_blueprn --save
+npm install /path/to/blueprn          # or: npm install github:gajendhir/rn_blueprn#v0.3.0
 ```
+The package is autolinked; no manual `settings.gradle` / `MainApplication` edits are needed. Rebuild the Android app afterwards. With a local path install, Metro needs the folder in `watchFolders` (or use `npm pack` / `yalc`).
 
-### Step2 ###
-Link the plugin to your RN project (React Native 0.59 and lower)
-```bash
-react-native link rn_blueprn
-```
+The host project can override SDK levels via `ext { compileSdkVersion, minSdkVersion, targetSdkVersion }` in the root `build.gradle`.
 
-### Manual linking (Android) ###
-Ensure your build files match the following requirements:
+## Permissions
+The library declares the permissions in its manifest but **never prompts**. Request them before scanning/connecting:
 
-1. (React Native 0.59 and lower) Define the *`rn_blueprn`* project in *`android/settings.gradle`*:
+```javascript
+import {PermissionsAndroid, Platform} from 'react-native';
 
-```
-include ':rn_blueprn'
-project(':rn_blueprn').projectDir = new File(rootProject.projectDir, '../node_modules/rn_blueprn/android')
-```
-2. (React Native 0.59 and lower) Add the *`rn_blueprn`* as a dependency of your app in *`android/app/build.gradle`*:
-```
-...
-dependencies {
-  ...
-  implementation project(':rn_blueprn')
+async function askBluetoothPermissions() {
+  if (Platform.OS !== 'android') return false;
+  const perms = Platform.Version >= 31
+    ? [PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]
+    : [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+  const res = await PermissionsAndroid.requestMultiple(perms);
+  return perms.every(p => res[p] === PermissionsAndroid.RESULTS.GRANTED);
 }
 ```
+`scanDevices()` rejects with `PERMISSION_DENIED` if they are missing. Location permissions are only declared up to API 30; `BLUETOOTH_SCAN` is declared `neverForLocation`.
 
-3. (React Native 0.59 and lower) Add *`import info.dataspec.rnbluetprn.RNBluetoothEscposPrinterPackage;`* and *`new RNBluetoothEscposPrinterPackage()`* in your *`MainApplication.java`* :
-
-
-
-### Step3 ###
-Refers to your JS files
+## Import
 ```javascript
-    import {BluetoothManager,BluetoothEscposPrinter,BluetoothTscPrinter} from 'rn_blueprn';
+import {BluetoothManager, BluetoothEscposPrinter, BluetoothTscPrinter} from 'rn_blueprn';
 ```
 
 ## Usage and APIs ##
@@ -66,9 +51,10 @@ Refers to your JS files
 ### BluetoothManager ###
 BluetoothManager is the module for Bluetooth service management, supports Bluetooth status check, enable/disable Bluetooth service, scan devices, connect/unpair devices.
 
+Calling `enableBluetooth`, `scanDevices` or `connect` again while the same call is still pending rejects the older promise with `SUPERSEDED`. The newer call carries on: `connect` abandons the earlier attempt, and `scanDevices` takes over the scan already running. Ignore that code in your `catch` if a double tap is harmless.
+
 * isBluetoothEnabled ==>
 async function, checks whether Bluetooth service is enabled.
-//TODO: consider to return the the devices information already bound and paired here..
 
 ```javascript
      BluetoothManager.isBluetoothEnabled().then((enabled)=> {
@@ -78,8 +64,8 @@ async function, checks whether Bluetooth service is enabled.
             });
 ```
 
-* enableBluetooth ==> ``` diff + ANDROID ONLY ```
-async function, enables the bluetooth service, returns the devices information already bound and paired.  ``` diff - IOS would just resovle with nil ```
+* enableBluetooth ==> 
+async function, enables the bluetooth service, returns the devices information already bound and paired.
 
 ```javascript
 BluetoothManager.enableBluetooth().then((r)=>{
@@ -99,8 +85,8 @@ BluetoothManager.enableBluetooth().then((r)=>{
            });
 ```
 
-* disableBluetooth ==>  ``` diff + ANDROID ONLY ```
-async function ,disables the bluetooth service. ``` diff - IOS would just resovle with nil ```
+* disableBluetooth ==>  
+async function ,disables the bluetooth service. 
 
 ```javascript
 BluetoothManager.disableBluetooth().then(()=>{
@@ -164,6 +150,12 @@ async function, connects the specified device, if not bound, bound dailog prompt
 
 
 ```
+* isDeviceConnected ==>
+async function, resolves `true` if a printer connection is currently open.
+
+* getConnectedDeviceAddress ==>
+async function, resolves the address of the currently connected printer.
+
 * disconnect ==>
 async function, disconnects the specified devices 
 
@@ -181,7 +173,7 @@ async function, disconnects the specified devices
 async function, disconnects and unpairs the specified devices
 
 ```javascript
-     BluetoothManager.unpaire(rowData.address)
+     BluetoothManager.unpair(rowData.address)
      .then((s)=>{
         //success here
      },
@@ -410,7 +402,7 @@ let options = {
   send a complete ESC/POS byte buffer in one write. One promise = one print job. Resolves only after every byte was written and flushed.
 
 #### Errors (since 0.2.0) ####
-  print promises reject with `NOT_CONNECTED` (no live connection) or `WRITE_FAILED` (write failed; the connection is dropped and `EVENT_CONNECTION_LOST` is emitted). Fire-and-forget methods (`printPic`, `printBarCode`, `openDrawer`, `cutOnePoint`) return no promise and cannot report failure; use `printRaw` for anything that must be confirmed.
+  print promises reject with `NOT_CONNECTED` (no live connection) or `WRITE_FAILED` (write failed; the connection is dropped and `EVENT_CONNECTION_LOST` is emitted). `printPic`, `printBarCode`, `openDrawer` and `cutOnePoint` also return promises (earlier versions returned nothing); `await` them or add `.catch`, otherwise a failure shows up as an unhandled rejection. They can additionally reject `INVALID_BASE64` / `INVALID_IMAGE` (`printPic`), `INVALID_ARGUMENT` (`printBarCode`, `openDrawer`) or `PRINT_FAILED`. Any method given a missing or out-of-range value rejects `INVALID_ARGUMENT`, as does `BluetoothTscPrinter.printLabel` for bad options and `connect`/`disconnect`/`unpair` for a malformed address. A resolved promise means the bytes reached the printer's socket, not that paper came out.
 
 #### printerInit() ####
   init the printer.
@@ -453,7 +445,7 @@ let options = {
   prints the image which is encoded by base64, without schema.
   * options: contains the params that may use in printing pic: "width": the pic width, basic on devices width(dots,58mm-384); "left": the left padding of the pic for the printing position adjustment.
 
-#### setfTest() ####
+#### selfTest(callback) ####
   prints the self test.
 
 #### rotate() ####
@@ -529,5 +521,5 @@ await BluetoothEscposPrinter.printerAlign(BluetoothEscposPrinter.ALIGN.LEFT);
 
 ### Demo for opening the drawer ###
 ```javascript
-BluetoothEscposPrinter.opendDrawer(0, 250, 250);
+await BluetoothEscposPrinter.openDrawer(0, 250, 250);
 ```

@@ -235,7 +235,7 @@ public class TscCommand {
                 byte[] bs = str.getBytes("GB2312");
                 this.Command.write(bs);
             } catch (Exception e) {
-                e.printStackTrace();
+                Log.e(DEBUG_TAG, "TSC command write failed", e);
             }
         }
     }
@@ -360,10 +360,15 @@ public class TscCommand {
         addStrToCommand(str);
     }
 
+    /** TSPL ends a quoted string at '"'; its escape for a literal quote is \["] */
+    private static String escape(String content) {
+        return content.replace("\"", "\\[\"]");
+    }
+
     public void addText(int x, int y, FONTTYPE font, ROTATION rotation, FONTMUL Xscal, FONTMUL Yscal, String text) {
         String str = new String();
         str = "TEXT " + x + "," + y + "," + "\"" + font.getValue() + "\"" + "," + rotation.getValue() + ","
-                + Xscal.getValue() + "," + Yscal.getValue() + "," + "\"" + text + "\"" + "\r\n";
+                + Xscal.getValue() + "," + Yscal.getValue() + "," + "\"" + escape(text) + "\"" + "\r\n";
         addStrToCommand(str);
     }
 
@@ -371,13 +376,13 @@ public class TscCommand {
                              String content) {
         String str = new String();
         str = "BARCODE " + x + "," + y + "," + "\"" + type.getValue() + "\"" + "," + height + "," + readable.getValue()
-                + "," + rotation.getValue() + "," + narrow + "," + wide + "," + "\"" + content + "\"" + "\r\n";
+                + "," + rotation.getValue() + "," + narrow + "," + wide + "," + "\"" + escape(content) + "\"" + "\r\n";
         addStrToCommand(str);
     }
 
     public void addQRCode(int x, int y, EEC level, int qrWidth, ROTATION rotation, String code) {
         //var cmd = 'QRCODE X-origin, Y-origin, ECC Level, QR Code Height, A(A and M), Rotation, M2(Type 1 and Type 2), S1(s1-s8, default s7), "1231Hello2421341325454353"';
-        String str = "QRCODE " + x + "," + y + "," + level.getValue() + "," + qrWidth + ",A," + rotation.getValue() + ",M2,S1,\"" + code + "\"\r\n";
+        String str = "QRCODE " + x + "," + y + "," + level.getValue() + "," + qrWidth + ",A," + rotation.getValue() + ",M2,S1,\"" + escape(code) + "\"\r\n";
         addStrToCommand(str);
     }
 //    public void addBitmap(int x,int y,BITMAP_MODE mode,int imgWidth, Bitmap b){
@@ -411,7 +416,6 @@ public class TscCommand {
         if (b != null) {
             int width = (nWidth + 7) / 8 * 8;
             int height = b.getHeight() * width / b.getWidth();
-            Log.d("BMP", "bmp.getWidth() " + b.getWidth());
             Bitmap grayBitmap = PrintPicture.toGrayscale(b);
             Bitmap rszBitmap = PrintPicture.resizeImage(grayBitmap, width, height);
             byte[] src = PrintPicture.bitmapToBWPix(rszBitmap);
@@ -423,10 +427,9 @@ public class TscCommand {
             try {
                 this.Command.write(codecontent);
             } catch (Exception e) {
-                e.printStackTrace();
+                Log.e(DEBUG_TAG, "TSC command write failed", e);
             }
 
-            Log.d("TSCCommand", "codecontent" + codecontent);
             addStrToCommand("\r\n");
         }
 

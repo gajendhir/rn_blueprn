@@ -21,7 +21,6 @@ import java.lang.reflect.Method;
 public class BluetoothService {
     // Debugging
     private static final String TAG = "BluetoothService";
-    private static final boolean DEBUG = true;
 
 
     // Name for the SDP record when creating server socket
@@ -57,7 +56,7 @@ public class BluetoothService {
 
     public static String ErrorMessage = "No_Error_Message";
 
-    private static List<BluetoothServiceStateObserver> observers = new ArrayList<BluetoothServiceStateObserver>();
+    private final List<BluetoothServiceStateObserver> observers = new java.util.concurrent.CopyOnWriteArrayList<BluetoothServiceStateObserver>();
     private String mLastConnectedDeviceAddress = "";
 
     /**
@@ -85,21 +84,8 @@ public class BluetoothService {
      * @param state An integer defining the current connection state
      */
     private synchronized void setState(int state, Map<String, Object> bundle) {
-        if (DEBUG) Log.d(TAG, "setState() " + getStateName(mState) + " -> " + getStateName(state));
         mState = state;
         infoObervers(state, bundle);
-    }
-
-    private String getStateName(int state) {
-        String name = "UNKNOWN:" + state;
-        if (STATE_NONE == state) {
-            name = "STATE_NONE";
-        } else if (STATE_CONNECTED == state) {
-            name = "STATE_CONNECTED";
-        } else if (STATE_CONNECTING == state) {
-            name = "STATE_CONNECTING";
-        }
-        return name;
     }
 
     private synchronized void infoObervers(int code, Map<String, Object> bundle) {
@@ -123,7 +109,6 @@ public class BluetoothService {
      * @param device The BluetoothDevice to connect
      */
     public synchronized void connect(BluetoothDevice device) {
-        if (DEBUG) Log.d(TAG, "connect to: " + device);
         BluetoothDevice connectedDevice = null;
         if (mConnectedThread != null) {
             connectedDevice = mConnectedThread.bluetoothDevice();
@@ -216,7 +201,6 @@ public class BluetoothService {
 
         @Override
         public void run() {
-            Log.i(TAG, "BEGIN mConnectThread");
             setName("ConnectThread");
             Map<String, Object> bundle = new HashMap<String, Object>();
 
@@ -251,7 +235,7 @@ public class BluetoothService {
                     }
                     if (tmp == null) {
                         Log.e(TAG, "create() failed: Socket NULL.");
-                        connectionFailed();
+                        reportConnectFailure();
                         return;
                     }
                 }
@@ -262,7 +246,6 @@ public class BluetoothService {
                 // successful connection or an exception
                 mmSocket.connect();
 
-                Log.d(TAG, "create ConnectedThread");
                 InputStream tmpIn = null;
                 OutputStream tmpOut = null;
 
@@ -281,9 +264,16 @@ public class BluetoothService {
                 }
                 bundle.put(DEVICE_NAME, deviceName);
                 bundle.put(DEVICE_ADDRESS, mmDevice.getAddress());
-                setState(STATE_CONNECTED, bundle);
+                synchronized (BluetoothService.this) {
+                    if (mConnectedThread != this) {
+                        // cancelled or replaced while connecting
+                        reportConnectFailure();
+                        mmSocket.close();
+                        return;
+                    }
+                    setState(STATE_CONNECTED, bundle);
+                }
 
-                Log.i(TAG, "Connected");
                 int bytes;
 
                 //keep the address of last connected device and get this address directly in the .js code
@@ -313,7 +303,7 @@ public class BluetoothService {
                 }
             } catch (Exception e) {
                 Log.e(TAG, "ConnectThread failed", e);
-                connectionFailed();
+                reportConnectFailure();
                 if (mmSocket != null) {
                     try {
                         mmSocket.close();
@@ -322,7 +312,15 @@ public class BluetoothService {
                     }
                 }
             }
-            Log.i(TAG, "ConnectedThread End");
+        }
+
+        /** Silent when a newer attempt owns the service, so it cannot fail that attempt. */
+        private void reportConnectFailure() {
+            synchronized (BluetoothService.this) {
+                if (mConnectedThread == this || mConnectedThread == null) {
+                    connectionFailed();
+                }
+            }
         }
 
         /**

@@ -140,6 +140,7 @@ public class PrintPicture {
 
         Bitmap bmpGrayscale = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565);
         Canvas c = new Canvas(bmpGrayscale);
+        c.drawColor(Color.WHITE); // RGB_565 starts black; transparent areas must not print
         Paint paint = new Paint();
         ColorMatrix cm = new ColorMatrix();
         cm.setSaturation(0);
@@ -179,7 +180,8 @@ public class PrintPicture {
         for (i = 0; i < ysize; ++i) {
             for (j = 0; j < xsize; ++j) {
                 gray = orgpixels[k] & 255;
-                if (gray > var10) {
+                // near-white never prints: a blank image averages 255 and would come out solid black
+                if (gray > var10 || gray >= 250) {
                     despixels[k] = 0;
                 } else {
                     despixels[k] = 1;

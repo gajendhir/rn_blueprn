@@ -1,13 +1,43 @@
 
 import { NativeModules } from 'react-native';
- const {BluetoothManager,BluetoothEscposPrinter, BluetoothTscPrinter }= NativeModules;
+const {
+    BluetoothManager: NativeManager,
+    BluetoothEscposPrinter: NativeEscpos,
+    BluetoothTscPrinter: NativeTsc,
+} = NativeModules;
 
-BluetoothTscPrinter.DIRECTION = {
+// Native module objects can be non-extensible under the New Architecture
+// (bridgeless interop), so the JS constants live in plain objects and are
+// merged with the native module through a Proxy instead of being assigned on it.
+const TscConstants = {};
+const EscposConstants = {};
+
+function withConstants(native, constants, name) {
+    return new Proxy(constants, {
+        get(target, prop) {
+            if (prop in target) {
+                return target[prop];
+            }
+            if (!native) {
+                throw new Error(
+                    `rn_blueprn: native module ${name} is not available. Rebuild the Android app after installing the package.`
+                );
+            }
+            const value = native[prop];
+            return typeof value === 'function' ? value.bind(native) : value;
+        },
+        has(target, prop) {
+            return prop in target || (!!native && prop in native);
+        },
+    });
+}
+
+TscConstants.DIRECTION = {
     FORWARD: 0,
     BACKWARD: 1
 };
 
-BluetoothTscPrinter.DENSITY = {
+TscConstants.DENSITY = {
     DNESITY0: 0,
     DNESITY1: 1,
     DNESITY2: 2,
@@ -25,7 +55,7 @@ BluetoothTscPrinter.DENSITY = {
     DNESITY14: 14,
     DNESITY15: 15
 };
-BluetoothTscPrinter.BARCODETYPE = {
+TscConstants.BARCODETYPE = {
     CODE128: "128",
     CODE128M: "128M",
     EAN128: "EAN128",
@@ -56,7 +86,7 @@ BluetoothTscPrinter.BARCODETYPE = {
     ITF14: "ITF14",
     EAN14: "EAN14"
 };
-BluetoothTscPrinter.FONTTYPE = {
+TscConstants.FONTTYPE = {
     FONT_1: "1",
     FONT_2: "2",
     FONT_3: "3",
@@ -69,20 +99,20 @@ BluetoothTscPrinter.FONTTYPE = {
     TRADITIONAL_CHINESE: "TST24.BF2",
     KOREAN: "K"
 };
-BluetoothTscPrinter.EEC = {
+TscConstants.EEC = {
     LEVEL_L: "L",
     LEVEL_M: "M",
     LEVEL_Q: "Q",
     LEVEL_H: "H"
 
 };
-BluetoothTscPrinter.ROTATION = {
+TscConstants.ROTATION = {
     ROTATION_0: 0,
     ROTATION_90: 90,
     ROTATION_180: 180,
     ROTATION_270: 270
 };
- BluetoothTscPrinter.FONTMUL = {
+ TscConstants.FONTMUL = {
     MUL_1: 1,
     MUL_2: 2,
     MUL_3: 3,
@@ -94,34 +124,34 @@ BluetoothTscPrinter.ROTATION = {
     MUL_9: 9,
     MUL_10: 10
 };
-BluetoothTscPrinter.BITMAP_MODE = {
+TscConstants.BITMAP_MODE = {
     OVERWRITE: 0,
     OR: 1,
     XOR: 2
 };
-BluetoothTscPrinter.PRINT_SPEED = {
+TscConstants.PRINT_SPEED = {
     SPEED1DIV5:1,
     SPEED2:2,
     SPEED3:3,
     SPEED4:4
 };
-BluetoothTscPrinter.TEAR = {
+TscConstants.TEAR = {
 	ON:'ON',
 	OFF:'OFF'
 };
-BluetoothTscPrinter.READABLE={
+TscConstants.READABLE={
   DISABLE:0,
   EANBLE:1
 };
 
-BluetoothEscposPrinter.ERROR_CORRECTION = {
+EscposConstants.ERROR_CORRECTION = {
     L:1,
     M:0,
     Q:3,
     H:2
 };
 
-BluetoothEscposPrinter.BARCODETYPE={
+EscposConstants.BARCODETYPE={
     UPC_A:65,//11<=n<=12
     UPC_E:66,//11<=n<=12
     JAN13:67,//12<=n<=12
@@ -132,14 +162,18 @@ BluetoothEscposPrinter.BARCODETYPE={
     CODE93:72,//1<=n<=255
     CODE128:73//2<=n<=255
 };
-BluetoothEscposPrinter.ROTATION={
+EscposConstants.ROTATION={
     OFF:0,
     ON:1
 };
-BluetoothEscposPrinter.ALIGN={
+EscposConstants.ALIGN={
     LEFT:0,
     CENTER:1,
     RIGHT:2
 };
 
- module.exports ={ BluetoothManager,BluetoothEscposPrinter, BluetoothTscPrinter };
+const BluetoothManager = withConstants(NativeManager, {}, 'BluetoothManager');
+const BluetoothEscposPrinter = withConstants(NativeEscpos, EscposConstants, 'BluetoothEscposPrinter');
+const BluetoothTscPrinter = withConstants(NativeTsc, TscConstants, 'BluetoothTscPrinter');
+
+module.exports = { BluetoothManager, BluetoothEscposPrinter, BluetoothTscPrinter };

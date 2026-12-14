@@ -18,6 +18,7 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 
 import javax.annotation.Nullable;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.Charset;
 import java.util.*;
 
@@ -45,6 +46,12 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
     }
 
     @Override
+    public void invalidate() {
+        super.invalidate();
+        mService.removeStateObserver(this);
+    }
+
+    @Override
     public String getName() {
         return "BluetoothEscposPrinter";
     }
@@ -62,29 +69,17 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void printerInit(final Promise promise){
-        if(sendDataByte(PrinterCommand.POS_Set_PrtInit())){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_PrtInit(), promise);
     }
 
     @ReactMethod
     public void printAndFeed(int feed,final Promise promise){
-        if(sendDataByte(PrinterCommand.POS_Set_PrtAndFeedPaper(feed))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_PrtAndFeedPaper(feed), promise);
     }
 
     @ReactMethod
     public void printerLeftSpace(int sp,final Promise promise){
-        if(sendDataByte(PrinterCommand.POS_Set_LeftSP(sp))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_LeftSP(sp), promise);
     }
 
     @ReactMethod
@@ -93,11 +88,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         if(sp>0){
             command = PrinterCommand.POS_Set_LineSpace(sp);
         }
-        if(command==null || !sendDataByte(command)){
-            rejectSend(promise);
-        }else{
-            promise.resolve(null);
-        }
+        sendAndSettle(command, promise);
     }
 
     /**
@@ -106,11 +97,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
      */
     @ReactMethod
     public void printerUnderLine(int line,final Promise promise){
-        if(sendDataByte(PrinterCommand.POS_Set_UnderLine(line))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_UnderLine(line), promise);
     }
 
     /**
@@ -122,12 +109,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
      */
     @ReactMethod
     public void printerAlign(int align,final Promise promise){
-        Log.d(TAG,"Align:"+align);
-        if(sendDataByte(PrinterCommand.POS_S_Align(align))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_S_Align(align), promise);
     }
 
 
@@ -152,20 +134,30 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 //                toPrint = new String(b, Charset.forName(encoding));
 //            }
 
-            byte[] bytes = PrinterCommand.POS_Print_Text(toPrint, encoding, codepage, widthTimes, heigthTimes, fonttype);
-            if (sendDataByte(bytes)) {
+            if (toPrint.isEmpty()) {
                 promise.resolve(null);
-            } else {
-                rejectSend(promise);
+                return;
             }
+            sendAndSettle(PrinterCommand.POS_Print_Text(toPrint, encoding, codepage, widthTimes, heigthTimes, fonttype), promise);
         }catch (Exception e){
-            promise.reject(e.getMessage(),e);
+            Log.e(TAG, "printText failed", e);
+            promise.reject("INVALID_ARGUMENT", "printText: " + e.getMessage(), e);
         }
     }
 
     @ReactMethod
     public void printColumn(ReadableArray columnWidths,ReadableArray columnAligns,ReadableArray columnTexts,
                             @Nullable ReadableMap options,final Promise promise){
+        try {
+            buildAndSendColumns(columnWidths, columnAligns, columnTexts, options, promise);
+        } catch (Exception e) {
+            Log.e(TAG, "printColumn failed", e);
+            promise.reject("INVALID_ARGUMENT", "printColumn: " + e.getMessage(), e);
+        }
+    }
+
+    private void buildAndSendColumns(ReadableArray columnWidths, ReadableArray columnAligns, ReadableArray columnTexts,
+                                     @Nullable ReadableMap options, Promise promise) {
         if(columnWidths.size()!=columnTexts.size() || columnWidths.size()!=columnAligns.size()){
             promise.reject("COLUMN_WIDTHS_ALIGNS_AND_TEXTS_NOT_MATCH");
             return;
@@ -192,7 +184,6 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             heigthTimes = options.hasKey("heigthtimes") ? options.getInt("heigthtimes") : 0;
             fonttype = options.hasKey("fonttype") ? options.getInt("fonttype") : 0;
         }
-        Log.d(TAG,"encoding: "+encoding);
 
         /**
          * [column1-1,
@@ -258,7 +249,6 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
                 }else if(align==2 && ss.length()<(width-s.getShorter())){
                     startIdx =width - s.getShorter()-ss.length();
                 }
-                Log.d(TAG,"empty.replace("+startIdx+","+(startIdx+ss.length())+","+ss+")");
                 empty.replace(startIdx,startIdx+ss.length(),ss);
                 formated.add(empty.toString());
             }
@@ -298,15 +288,10 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         /** loops the rows and print **/
         for(int i=0;i<rowsToPrint.length;i++){
             rowsToPrint[i].append("\n\r");//wrap line..
-            try {
-//                byte[] toPrint = rowsToPrint[i].toString().getBytes("UTF-8");
-//                String text = new String(toPrint, Charset.forName(encoding));
-                if (!sendDataByte(PrinterCommand.POS_Print_Text(rowsToPrint[i].toString(), encoding, codepage, widthTimes, heigthTimes, fonttype))) {
-                    rejectSend(promise);
-                    return;
-                }
-            }catch (Exception e){
-                e.printStackTrace();
+            byte[] row = PrinterCommand.POS_Print_Text(rowsToPrint[i].toString(), encoding, codepage, widthTimes, heigthTimes, fonttype);
+            if (row == null || !sendDataByte(row)) {
+                sendAndSettle(row, promise); // rejects with the matching code
+                return;
             }
         }
         promise.resolve(null);
@@ -318,38 +303,44 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
     }
 
     @ReactMethod
-    public void printPic(String base64encodeStr, @Nullable  ReadableMap options) {
-        int width = 0;
-        int leftPadding = 0;
-        if(options!=null){
-            width = options.hasKey("width") ? options.getInt("width") : 0;
-            leftPadding = options.hasKey("left")?options.getInt("left") : 0;
+    public void printPic(String base64encodeStr, @Nullable  ReadableMap options, final Promise promise) {
+        byte[] bytes;
+        try {
+            bytes = Base64.decode(base64encodeStr, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            promise.reject("INVALID_BASE64", "printPic expects a base64 encoded image");
+            return;
         }
+        try {
+            int width = 0;
+            int leftPadding = 0;
+            if(options!=null){
+                width = options.hasKey("width") ? options.getInt("width") : 0;
+                leftPadding = options.hasKey("left")?options.getInt("left") : 0;
+            }
 
-        //cannot larger then devicesWith;
-        if(width > deviceWidth || width == 0){
-            width = deviceWidth;
-        }
+            //cannot larger then devicesWith;
+            if(width > deviceWidth || width == 0){
+                width = deviceWidth;
+            }
 
-        byte[] bytes = Base64.decode(base64encodeStr, Base64.DEFAULT);
-        Bitmap mBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        int nMode = 0;
-        if (mBitmap != null) {
-            /**
-             * Parameters:
-             * mBitmap  The image to print
-             * nWidth   The print width (58 or 80)
-             * nMode    The print mode
-             * Returns: byte[]
-             */
-            byte[] data = PrintPicture.POS_PrintBMP(mBitmap, width, nMode, leftPadding);
-            //  SendDataByte(buffer);
-            sendDataByte(Command.ESC_Init);
-            sendDataByte(Command.LF);
-            sendDataByte(data);
-            sendDataByte(PrinterCommand.POS_Set_PrtAndFeedPaper(30));
-            sendDataByte(PrinterCommand.POS_Set_Cut(1));
-            sendDataByte(PrinterCommand.POS_Set_PrtInit());
+            Bitmap mBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (mBitmap == null) {
+                promise.reject("INVALID_IMAGE", "printPic could not decode the image");
+                return;
+            }
+            // one write, so one promise covers the whole image job
+            ByteArrayOutputStream job = new ByteArrayOutputStream();
+            job.write(Command.ESC_Init);
+            job.write(Command.LF);
+            job.write(PrintPicture.POS_PrintBMP(mBitmap, width, 0, leftPadding));
+            job.write(PrinterCommand.POS_Set_PrtAndFeedPaper(30));
+            job.write(PrinterCommand.POS_Set_Cut(1));
+            job.write(PrinterCommand.POS_Set_PrtInit());
+            sendAndSettle(job.toByteArray(), promise);
+        } catch (Exception e) {
+            Log.e(TAG, "printPic failed", e);
+            promise.reject("PRINT_FAILED", e);
         }
     }
 
@@ -368,26 +359,17 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
      */
     @ReactMethod
     public void rotate(int rotate,final Promise promise) {
-        if(sendDataByte(PrinterCommand.POS_Set_Rotate(rotate))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_Rotate(rotate), promise);
     }
 
     @ReactMethod
     public void setBlob(int weight,final Promise promise) {
-        if(sendDataByte(PrinterCommand.POS_Set_Bold(weight))){
-            promise.resolve(null);
-        }else{
-            rejectSend(promise);
-        }
+        sendAndSettle(PrinterCommand.POS_Set_Bold(weight), promise);
     }
 
     @ReactMethod
     public void printQRCode(String content, int size, int correctionLevel, final Promise promise) {
         try {
-            Log.i(TAG, "Generated text: " + content);
             // Convert the input text to a QR code
             Hashtable<EncodeHintType, Object> hints = new Hashtable<EncodeHintType, Object>();
             hints.put(EncodeHintType.CHARACTER_SET, "utf-8");
@@ -397,9 +379,6 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
             int width = bitMatrix.getWidth();
             int height = bitMatrix.getHeight();
-
-            System.out.println("w:" + width + "h:"
-                    + height);
 
             int[] pixels = new int[width * height];
             for (int y = 0; y < height; y++) {
@@ -431,39 +410,48 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void printBarCode(String str, int nType, int nWidthX, int nHeight,
-                             int nHriFontType, int nHriFontPosition) {
-        byte[] command = PrinterCommand.getBarCodeCommand(str, nType, nWidthX, nHeight, nHriFontType, nHriFontPosition);
-        sendDataByte(command);
+                             int nHriFontType, int nHriFontPosition, final Promise promise) {
+        byte[] command = str == null || str.length() > 255 ? null
+                : PrinterCommand.getBarCodeCommand(str, nType, nWidthX, nHeight, nHriFontType, nHriFontPosition);
+        if (command == null) {
+            promise.reject("INVALID_ARGUMENT", "printBarCode: empty or too long text, or type/width/height out of range");
+            return;
+        }
+        sendAndSettle(command, promise);
     }
 
     @ReactMethod
-    public void openDrawer(int nMode, int nTime1, int nTime2) {
-        try{
-            byte[] command = PrinterCommand.POS_Set_Cashbox(nMode, nTime1, nTime2);
-            sendDataByte(command);
-
-         }catch (Exception e){
-            Log.d(TAG, e.getMessage());
+    public void openDrawer(int nMode, int nTime1, int nTime2, final Promise promise) {
+        byte[] command = PrinterCommand.POS_Set_Cashbox(nMode, nTime1, nTime2);
+        if (command == null) {
+            promise.reject("INVALID_ARGUMENT", "openDrawer: mode must be 0-1 and times 0-255");
+            return;
         }
+        sendAndSettle(command, promise);
     }
 
 
     @ReactMethod
-    public void cutOnePoint() {
-        try{
-            byte[] command = PrinterCommand.POS_Cut_One_Point();
-            sendDataByte(command);
-
-         }catch (Exception e){
-            Log.d(TAG, e.getMessage());
-        }
-    }    
+    public void cutOnePoint(final Promise promise) {
+        sendAndSettle(PrinterCommand.POS_Cut_One_Point(), promise);
+    }
 
     private boolean sendDataByte(byte[] data) {
         if (data==null || mService.getState() != BluetoothService.STATE_CONNECTED) {
             return false;
         }
         return mService.write(data);
+    }
+
+    /** A null command means a builder refused its arguments. */
+    private void sendAndSettle(byte[] data, Promise promise) {
+        if (data == null) {
+            promise.reject("INVALID_ARGUMENT", "A print option is out of range or the encoding is unknown");
+        } else if (sendDataByte(data)) {
+            promise.resolve(null);
+        } else {
+            rejectSend(promise);
+        }
     }
 
     /** NOT_CONNECTED when there is no live connection, WRITE_FAILED when a write was attempted and failed. */

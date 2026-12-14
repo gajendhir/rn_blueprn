@@ -3,6 +3,7 @@ package info.dataspec.rnbluetprn.tsc;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
+import android.util.Log;
 import info.dataspec.rnbluetprn.BluetoothService;
 import info.dataspec.rnbluetprn.BluetoothServiceStateObserver;
 import com.facebook.react.bridge.*;
@@ -25,12 +26,28 @@ implements BluetoothServiceStateObserver{
     }
 
     @Override
+    public void invalidate() {
+        super.invalidate();
+        mService.removeStateObserver(this);
+    }
+
+    @Override
     public String getName() {
         return "BluetoothTscPrinter";
     }
 
     @ReactMethod
     public void printLabel(final ReadableMap options, final Promise promise) {
+        try {
+            buildAndSendLabel(options, promise);
+        } catch (Exception e) {
+            // a missing key, wrong type or bad image must reject, not crash the app
+            Log.e(TAG, "printLabel failed", e);
+            promise.reject("INVALID_ARGUMENT", "printLabel: " + e.getMessage(), e);
+        }
+    }
+
+    private void buildAndSendLabel(ReadableMap options, Promise promise) {
         int width = options.getInt("width");
         int height = options.getInt("height");
         int gap = options.hasKey("gap") ? options.getInt("gap") : 0;
@@ -90,10 +107,11 @@ implements BluetoothServiceStateObserver{
             String t = text.getString("text");
             int x = text.getInt("x");
             int y = text.getInt("y");
-            TscCommand.FONTTYPE fonttype = this.findFontType(text.getString("fonttype"));
-            TscCommand.ROTATION rotation = this.findRotation(text.getInt("rotation"));
-            TscCommand.FONTMUL xscal = this.findFontMul(text.getInt("xscal"));
-            TscCommand.FONTMUL yscal = this.findFontMul(text.getInt("xscal"));
+            TscCommand.FONTTYPE fonttype = this.findFontType(stringOr(text, "fonttype", null));
+            TscCommand.ROTATION rotation = this.findRotation(intOr(text, "rotation", 0));
+            int xmul = intOr(text, "xscal", 1);
+            TscCommand.FONTMUL xscal = this.findFontMul(xmul);
+            TscCommand.FONTMUL yscal = this.findFontMul(intOr(text, "yscal", xmul));
             boolean bold = text.hasKey("bold") && text.getBoolean("bold");
 
             try {
@@ -123,10 +141,13 @@ implements BluetoothServiceStateObserver{
                 int x = img.getInt("x");
                 int y = img.getInt("y");
                 int imgWidth = img.getInt("width");
-                TscCommand.BITMAP_MODE mode = this.findBitmapMode(img.getInt("mode"));
+                TscCommand.BITMAP_MODE mode = this.findBitmapMode(intOr(img, "mode", 0));
                 String image  = img.getString("image");
                 byte[] decoded = Base64.decode(image, Base64.DEFAULT);
                 Bitmap b = BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+                if (b == null) {
+                    throw new IllegalArgumentException("image " + i + " could not be decoded");
+                }
                 tsc.addBitmap(x,y, mode, imgWidth,b);
             }
         }
@@ -137,8 +158,8 @@ implements BluetoothServiceStateObserver{
                 int x = qr.getInt("x");
                 int y = qr.getInt("y");
                 int qrWidth = qr.getInt("width");
-                TscCommand.EEC level = this.findEEC(qr.getString("level"));
-                TscCommand.ROTATION rotation = this.findRotation(qr.getInt("rotation"));
+                TscCommand.EEC level = this.findEEC(stringOr(qr, "level", "L"));
+                TscCommand.ROTATION rotation = this.findRotation(intOr(qr, "rotation", 0));
                 String code = qr.getString("code");
                 tsc.addQRCode(x, y, level, qrWidth, rotation, code);
             }
@@ -151,10 +172,10 @@ implements BluetoothServiceStateObserver{
                 int barHeight = bar.hasKey("height") ? bar.getInt("height") : 200;
                 int barWide = bar.hasKey("wide") ? bar.getInt("wide") : 2;
                 int narrow = bar.hasKey("narrow") ? bar.getInt("narrow") : 1;
-                TscCommand.ROTATION rotation = this.findRotation(bar.getInt("rotation"));
+                TscCommand.ROTATION rotation = this.findRotation(intOr(bar, "rotation", 0));
                 String code = bar.getString("code");
                 TscCommand.BARCODETYPE type = this.findBarcodeType(bar.getString("type"));
-                TscCommand.READABLE readable = this.findReadable(bar.getInt("readable"));
+                TscCommand.READABLE readable = this.findReadable(intOr(bar, "readable", 1));
                 tsc.add1DBarcode(x, y, type, barHeight, barWide, narrow, readable, rotation, code);
             }
         }
@@ -180,6 +201,14 @@ implements BluetoothServiceStateObserver{
         }else{
             promise.reject("COMMAND_SEND_ERROR");
         }
+    }
+
+    private static int intOr(ReadableMap map, String key, int fallback) {
+        return map.hasKey(key) ? map.getInt(key) : fallback;
+    }
+
+    private static String stringOr(ReadableMap map, String key, String fallback) {
+        return map.hasKey(key) ? map.getString(key) : fallback;
     }
 
     private TscCommand.BARCODETYPE findBarcodeType(String type) {
