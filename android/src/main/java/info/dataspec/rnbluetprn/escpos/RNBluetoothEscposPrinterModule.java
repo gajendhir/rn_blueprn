@@ -7,6 +7,7 @@ import android.util.Base64;
 import android.util.Log;
 import info.dataspec.rnbluetprn.BluetoothService;
 import info.dataspec.rnbluetprn.BluetoothServiceStateObserver;
+import info.dataspec.rnbluetprn.escpos.command.sdk.ColumnLayout;
 import info.dataspec.rnbluetprn.escpos.command.sdk.Command;
 import info.dataspec.rnbluetprn.escpos.command.sdk.PrintPicture;
 import info.dataspec.rnbluetprn.escpos.command.sdk.PrinterCommand;
@@ -162,16 +163,6 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             promise.reject("COLUMN_WIDTHS_ALIGNS_AND_TEXTS_NOT_MATCH");
             return;
         }
-            int totalLen = 0;
-            for(int i=0;i<columnWidths.size();i++){
-                totalLen+=columnWidths.getInt(i);
-            }
-            int maxLen = deviceWidth/8;
-            if(totalLen>maxLen){
-                promise.reject("COLUNM_WIDTHS_TOO_LARGE");
-                return;
-            }
-
         String encoding = DEFAULT_ENCODING;
         int codepage = 0;
         int widthTimes = 0;
@@ -185,116 +176,29 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             fonttype = options.hasKey("fonttype") ? options.getInt("fonttype") : 0;
         }
 
-        /**
-         * [column1-1,
-         * column1-2,
-         * column1-3 ... column1-n]
-         * ,
-         *  [column2-1,
-         * column2-2,
-         * column2-3 ... column2-n]
-         *
-         * ...
-         *
-         */
-        List<List<String>> table = new ArrayList<List<String>>();
-
-        /**splits the column text to few rows and applies the alignment **/
-        int padding = 1;
-        for(int i=0;i<columnWidths.size();i++){
-            int width =columnWidths.getInt(i)-padding;//1 char padding
-            String text = String.copyValueOf(columnTexts.getString(i).toCharArray());
-            List<ColumnSplitedString> splited = new ArrayList<ColumnSplitedString>();
-            int shorter = 0;
-            int counter = 0;
-            String temp = "";
-            for(int c=0;c<text.length();c++){
-                char ch = text.charAt(c);
-                int l = isChinese(ch)?2:1;
-                if (l==2){
-                    shorter++;
-                }
-                temp=temp+ch;
-
-                if(counter+l<width){
-                   counter = counter+l;
-                }else{
-                    splited.add(new ColumnSplitedString(shorter,temp));
-                    temp = "";
-                    counter=0;
-                    shorter=0;
-                }
-            }
-            if(temp.length()>0) {
-                splited.add(new ColumnSplitedString(shorter,temp));
-            }
-            int align = columnAligns.getInt(i);
-
-            List<String> formated = new ArrayList<String>();
-            for(ColumnSplitedString s: splited){
-                StringBuilder empty = new StringBuilder();
-                for(int w=0;w<(width+padding-s.getShorter());w++){
-                    empty.append(" ");
-                }
-                int startIdx = 0;
-                String ss = s.getStr();
-                if(align == 1 && ss.length()<(width-s.getShorter())){
-                    startIdx = (width-s.getShorter()-ss.length())/2;
-                    if(startIdx+ss.length()>width-s.getShorter()){
-                        startIdx--;
-                    }
-                    if(startIdx<0){
-                        startIdx=0;
-                    }
-                }else if(align==2 && ss.length()<(width-s.getShorter())){
-                    startIdx =width - s.getShorter()-ss.length();
-                }
-                empty.replace(startIdx,startIdx+ss.length(),ss);
-                formated.add(empty.toString());
-            }
-            table.add(formated);
-
+        int count = columnWidths.size();
+        int[] widths = new int[count];
+        int[] aligns = new int[count];
+        String[] texts = new String[count];
+        int totalLen = 0;
+        for (int i = 0; i < count; i++) {
+            widths[i] = columnWidths.getInt(i);
+            aligns[i] = columnAligns.getInt(i);
+            texts[i] = columnTexts.getString(i);
+            totalLen += widths[i];
+        }
+        if (totalLen > ColumnLayout.maxChars(deviceWidth, fonttype, widthTimes)) {
+            promise.reject("COLUNM_WIDTHS_TOO_LARGE");
+            return;
         }
 
-        /**  try to find the max row count of the table **/
-        int maxRowCount = 0;
-        for(int i=0;i<table.size()/*column count*/;i++){
-            List<String> rows = table.get(i); // row data in current column
-            if(rows.size()>maxRowCount){maxRowCount = rows.size();}// try to find the max row count;
+        String block = ColumnLayout.layout(widths, aligns, texts);
+        if (block.isEmpty()) {
+            promise.resolve(null);
+            return;
         }
-
-        /** loop table again to fill the rows **/
-        StringBuilder[] rowsToPrint = new StringBuilder[maxRowCount];
-        for(int column=0;column<table.size()/*column count*/;column++){
-            List<String> rows = table.get(column); // row data in current column
-            for(int row=0;row<maxRowCount;row++){
-                if(rowsToPrint[row]==null){
-                    rowsToPrint[row] = new StringBuilder();
-                }
-                if(row<rows.size()){
-                    //got the row of this column
-                    rowsToPrint[row].append(rows.get(row));
-                }else{
-                    int w =columnWidths.getInt(column);
-                    StringBuilder empty = new StringBuilder();
-                   for(int i=0;i<w;i++){
-                       empty.append(" ");
-                   }
-                    rowsToPrint[row].append(empty.toString());//Append spaces to ensure the format
-                }
-            }
-        }
-
-        /** loops the rows and print **/
-        for(int i=0;i<rowsToPrint.length;i++){
-            rowsToPrint[i].append("\n\r");//wrap line..
-            byte[] row = PrinterCommand.POS_Print_Text(rowsToPrint[i].toString(), encoding, codepage, widthTimes, heigthTimes, fonttype);
-            if (row == null || !sendDataByte(row)) {
-                sendAndSettle(row, promise); // rejects with the matching code
-                return;
-            }
-        }
-        promise.resolve(null);
+        // one write for all the rows, so a failure cannot resolve part of the block
+        sendAndSettle(PrinterCommand.POS_Print_Text(block, encoding, codepage, widthTimes, heigthTimes, fonttype), promise);
     }
 
     @ReactMethod
@@ -347,10 +251,15 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
     @ReactMethod
     public void selfTest(@Nullable Callback cb) {
-        boolean result = sendDataByte(PrinterCommand.POS_Set_PrtSelfTest());
-        if (cb != null) {
-            cb.invoke(result);
-        }
+        final Callback callback = cb;
+        mService.write(PrinterCommand.POS_Set_PrtSelfTest(), new BluetoothService.WriteCallback() {
+            @Override
+            public void onResult(int result) {
+                if (callback != null) {
+                    callback.invoke(result == BluetoothService.WRITE_OK);
+                }
+            }
+        });
     }
 
     /**
@@ -398,11 +307,7 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
 
             //TODO: may need a left padding to align center.
             byte[] data = PrintPicture.POS_PrintBMP(bitmap, size, 0, 0);
-            if (sendDataByte(data)) {
-                promise.resolve(null);
-            } else {
-                rejectSend(promise);
-            }
+            sendAndSettle(data, promise);
         } catch (Exception e) {
             promise.reject(e.getMessage(), e);
         }
@@ -436,31 +341,28 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
         sendAndSettle(PrinterCommand.POS_Cut_One_Point(), promise);
     }
 
-    private boolean sendDataByte(byte[] data) {
-        if (data==null || mService.getState() != BluetoothService.STATE_CONNECTED) {
-            return false;
-        }
-        return mService.write(data);
-    }
-
-    /** A null command means a builder refused its arguments. */
-    private void sendAndSettle(byte[] data, Promise promise) {
+    /**
+     * Queues the bytes and settles the promise when they are written: NOT_CONNECTED when there
+     * is no live connection, WRITE_FAILED when a write was attempted and failed.
+     * A null command means a builder refused its arguments.
+     */
+    private void sendAndSettle(byte[] data, final Promise promise) {
         if (data == null) {
             promise.reject("INVALID_ARGUMENT", "A print option is out of range or the encoding is unknown");
-        } else if (sendDataByte(data)) {
-            promise.resolve(null);
-        } else {
-            rejectSend(promise);
+            return;
         }
-    }
-
-    /** NOT_CONNECTED when there is no live connection, WRITE_FAILED when a write was attempted and failed. */
-    private void rejectSend(Promise promise) {
-        if (mService.getState() != BluetoothService.STATE_CONNECTED) {
-            promise.reject("NOT_CONNECTED", "Printer is not connected");
-        } else {
-            promise.reject("WRITE_FAILED", "Writing to the printer failed");
-        }
+        mService.write(data, new BluetoothService.WriteCallback() {
+            @Override
+            public void onResult(int result) {
+                if (result == BluetoothService.WRITE_OK) {
+                    promise.resolve(null);
+                } else if (result == BluetoothService.WRITE_NOT_CONNECTED) {
+                    promise.reject("NOT_CONNECTED", "Printer is not connected");
+                } else {
+                    promise.reject("WRITE_FAILED", "Writing to the printer failed");
+                }
+            }
+        });
     }
 
     /**
@@ -480,51 +382,12 @@ public class RNBluetoothEscposPrinterModule extends ReactContextBaseJavaModule
             promise.resolve(null);
             return;
         }
-        if (sendDataByte(data)) {
-            promise.resolve(null);
-        } else {
-            rejectSend(promise);
-        }
-    }
-
-    // Determine Chinese characters and symbols based on Unicode encoding
-    private static boolean isChinese(char c) {
-        Character.UnicodeBlock ub = Character.UnicodeBlock.of(c);
-        if (ub == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS
-                || ub == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS
-                || ub == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A
-                || ub == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_B
-                || ub == Character.UnicodeBlock.CJK_SYMBOLS_AND_PUNCTUATION
-                || ub == Character.UnicodeBlock.HALFWIDTH_AND_FULLWIDTH_FORMS
-                || ub == Character.UnicodeBlock.GENERAL_PUNCTUATION) {
-            return true;
-        }
-        return false;
+        sendAndSettle(data, promise);
     }
 
     @Override
     public void onBluetoothServiceStateChanged(int state, Map<String, Object> boundle) {
 
-    }
-
-    /****************************************************************************************************/
-
-    private static class ColumnSplitedString{
-        private int shorter;
-        private String str;
-
-        public ColumnSplitedString(int shorter, String str) {
-            this.shorter = shorter;
-            this.str = str;
-        }
-
-        public int getShorter() {
-            return shorter;
-        }
-
-        public String getStr() {
-            return str;
-        }
     }
 
 }

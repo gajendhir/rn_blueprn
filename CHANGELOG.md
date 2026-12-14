@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### Check your app before upgrading
+- `printColumn` now rejects widths that do not fit on one line, instead of letting rows wrap: on 58 mm, at most 32 characters (`fonttype: 0`) or 42 (`fonttype: 1`), divided by `widthtimes + 1`. For 80 mm paper call `setWidth(576)`.
+
+### Fixed
+- `printColumn` sends all its rows in one write, so a failure no longer resolves part of the block.
+- Printing no longer blocks other calls; a stalled printer can be disconnected.
+- `connect` tries the SPP UUID when channel 1 fails.
+
+### Added
+- TypeScript types for `BluetoothTscPrinter`.
+
 ## 0.3.1
 
 - ZXing (QR codes) 3.5.3 → 3.5.4.

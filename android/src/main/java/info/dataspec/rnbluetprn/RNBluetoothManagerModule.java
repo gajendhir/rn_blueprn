@@ -287,12 +287,13 @@ public class RNBluetoothManagerModule extends ReactContextBaseJavaModule
         if (rejectBadAddress(address, promise)) return;
         BluetoothAdapter adapter = this.getBluetoothAdapter();
         if (adapter!=null && adapter.isEnabled()) {
-            try {
-                mService.stop();
-            } catch (Exception e) {
-                Log.e(TAG, "Bluetooth operation failed", e);
-            }
-            promise.resolve(address);
+            final String target = address;
+            mService.stopAfterWrites(new Runnable() {
+                @Override
+                public void run() {
+                    promise.resolve(target);
+                }
+            });
         } else {
             promise.reject("BT NOT ENABLED");
         }

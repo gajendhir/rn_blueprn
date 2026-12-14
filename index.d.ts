@@ -110,8 +110,93 @@ export interface BluetoothEscposPrinterStatic {
   cutOnePoint(): Promise<void>;
 }
 
-/** TSC label printer; not typed in detail. */
-export type BluetoothTscPrinterStatic = Record<string, any>;
+export interface TscText {
+  text: string;
+  x: number;
+  y: number;
+  /** A BluetoothTscPrinter.FONTTYPE value. Default: 'TSS24.BF2'. */
+  fonttype?: string;
+  rotation?: number;
+  xscal?: number;
+  /** Default: same as xscal. */
+  yscal?: number;
+  bold?: boolean;
+}
+
+export interface TscQRCode {
+  code: string;
+  x: number;
+  y: number;
+  width: number;
+  level?: 'L' | 'M' | 'Q' | 'H';
+  rotation?: number;
+}
+
+export interface TscBarcode {
+  code: string;
+  /** A BluetoothTscPrinter.BARCODETYPE value. */
+  type: string;
+  x?: number;
+  y?: number;
+  height?: number;
+  wide?: number;
+  narrow?: number;
+  rotation?: number;
+  readable?: number;
+}
+
+export interface TscImage {
+  /** Base64, without a data: prefix. */
+  image: string;
+  x: number;
+  y: number;
+  width: number;
+  mode?: number;
+}
+
+export interface TscArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface TscLabelOptions {
+  /** Label size in mm. */
+  width: number;
+  height: number;
+  gap?: number;
+  speed?: number;
+  density?: number;
+  direction?: number;
+  reference?: [number, number];
+  tear?: 'ON' | 'OFF';
+  sound?: 0 | 1;
+  home?: 0 | 1;
+  text?: TscText[];
+  qrcode?: TscQRCode[];
+  barcode?: TscBarcode[];
+  image?: TscImage[];
+  reverse?: TscArea[];
+}
+
+/** TSC label printer. */
+export interface BluetoothTscPrinterStatic {
+  DIRECTION: {FORWARD: 0; BACKWARD: 1};
+  DENSITY: Record<string, number>;
+  BARCODETYPE: Record<string, string>;
+  FONTTYPE: Record<string, string>;
+  EEC: {LEVEL_L: 'L'; LEVEL_M: 'M'; LEVEL_Q: 'Q'; LEVEL_H: 'H'};
+  ROTATION: {ROTATION_0: 0; ROTATION_90: 90; ROTATION_180: 180; ROTATION_270: 270};
+  FONTMUL: Record<string, number>;
+  BITMAP_MODE: {OVERWRITE: 0; OR: 1; XOR: 2};
+  PRINT_SPEED: {SPEED1DIV5: 1; SPEED2: 2; SPEED3: 3; SPEED4: 4};
+  TEAR: {ON: 'ON'; OFF: 'OFF'};
+  READABLE: {DISABLE: 0; EANBLE: 1};
+
+  /** Rejects with 'INVALID_ARGUMENT', 'INVALID_TEXT' or 'COMMAND_SEND_ERROR'. */
+  printLabel(options: TscLabelOptions): Promise<void>;
+}
 
 export const BluetoothManager: BluetoothManagerStatic;
 export const BluetoothEscposPrinter: BluetoothEscposPrinterStatic;

@@ -47,7 +47,7 @@ implements BluetoothServiceStateObserver{
         }
     }
 
-    private void buildAndSendLabel(ReadableMap options, Promise promise) {
+    private void buildAndSendLabel(ReadableMap options, final Promise promise) {
         int width = options.getInt("width");
         int height = options.getInt("height");
         int gap = options.hasKey("gap") ? options.getInt("gap") : 0;
@@ -196,11 +196,16 @@ implements BluetoothServiceStateObserver{
             tsc.addSound(2, 100); // Buzzer sounds after printing label
         }
         byte[] tosend = tsc.getCommand();
-        if(sendDataByte(tosend)){
-            promise.resolve(null);
-        }else{
-            promise.reject("COMMAND_SEND_ERROR");
-        }
+        mService.write(tosend, new BluetoothService.WriteCallback() {
+            @Override
+            public void onResult(int result) {
+                if (result == BluetoothService.WRITE_OK) {
+                    promise.resolve(null);
+                } else {
+                    promise.reject("COMMAND_SEND_ERROR");
+                }
+            }
+        });
     }
 
     private static int intOr(ReadableMap map, String key, int fallback) {
@@ -313,13 +318,6 @@ implements BluetoothServiceStateObserver{
             }
         }
         return bm;
-    }
-
-    private boolean sendDataByte(byte[] data) {
-        if (mService.getState() != BluetoothService.STATE_CONNECTED) {
-            return false;
-        }
-        return mService.write(data);
     }
 
     @Override

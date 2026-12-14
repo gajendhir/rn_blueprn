@@ -31,6 +31,13 @@ test('BluetoothEscposPrinter types match the native methods', () => {
   );
 });
 
+test('BluetoothTscPrinter types match the native methods', () => {
+  assert.deepStrictEqual(
+    declaredMethods('BluetoothTscPrinterStatic'),
+    nativeMethods('tsc/RNBluetoothTscPrinterModule.java'),
+  );
+});
+
 test('every ESC/POS method is mentioned in README.md', () => {
   const readme = read('README.md');
   const missing = nativeMethods('escpos/RNBluetoothEscposPrinterModule.java').filter(n => !readme.includes(n));

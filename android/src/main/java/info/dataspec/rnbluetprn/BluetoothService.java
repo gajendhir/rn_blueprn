@@ -6,13 +6,18 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothServerSocket;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.*;
-import java.lang.reflect.Method;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * This class does all the work for setting up and managing Bluetooth
@@ -139,24 +144,85 @@ public class BluetoothService {
         }
     }
 
+    public static final int WRITE_OK = 0;
+    public static final int WRITE_NOT_CONNECTED = 1;
+    public static final int WRITE_FAILED = 2;
+
+    /** Longest a disconnect waits for queued writes before it closes the socket under them. */
+    private static final long DISCONNECT_TIMEOUT_MS = 15000;
+
+    public interface WriteCallback {
+        void onResult(int result);
+    }
+
+    // One thread, so bytes reach the printer in call order. It exits when idle.
+    private final ThreadPoolExecutor mWriter =
+            new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+
+    {
+        mWriter.allowCoreThreadTimeOut(true);
+    }
+
     /**
-     * Write to the ConnectedThread in an unsynchronized manner
+     * Queues bytes for the current connection and returns at once.
      *
-     * @param out The bytes to write
-     * @return true only if every byte was written and flushed to the socket;
-     *         false if not connected or the write failed (connection is then dropped
-     *         and a connection-lost event is emitted)
-     * @see ConnectedThread#write(byte[])
+     * @param out      The bytes to write
+     * @param callback WRITE_OK only if every byte was written and flushed to the socket;
+     *                 after WRITE_FAILED the connection is dropped and a connection-lost
+     *                 event is emitted
      */
-    public boolean write(byte[] out) {
-        // Create temporary object
-        ConnectedThread r;
-        // Synchronize a copy of the ConnectedThread
+    public void write(final byte[] out, final WriteCallback callback) {
+        final ConnectedThread r;
         synchronized (this) {
-            if (mState != STATE_CONNECTED) return false;
+            r = mState == STATE_CONNECTED ? mConnectedThread : null;
+        }
+        if (r == null) {
+            callback.onResult(WRITE_NOT_CONNECTED);
+            return;
+        }
+        mWriter.execute(new Runnable() {
+            @Override
+            public void run() {
+                if (r.mCancelled) {
+                    callback.onResult(WRITE_NOT_CONNECTED);
+                } else {
+                    callback.onResult(r.write(out) ? WRITE_OK : WRITE_FAILED);
+                }
+            }
+        });
+    }
+
+    /**
+     * Disconnects once the writes already queued are done. A stalled printer cannot hold
+     * the link: after DISCONNECT_TIMEOUT_MS the socket is closed, which fails the write.
+     */
+    public void stopAfterWrites(final Runnable done) {
+        final ConnectedThread r;
+        synchronized (this) {
             r = mConnectedThread;
         }
-        return r != null && r.write(out);
+        if (r == null) {
+            done.run();
+            return;
+        }
+        final AtomicBoolean finished = new AtomicBoolean(false);
+        final Handler handler = new Handler(Looper.getMainLooper());
+        final Runnable finish = new Runnable() {
+            @Override
+            public void run() {
+                if (finished.compareAndSet(false, true)) {
+                    handler.removeCallbacks(this);
+                    synchronized (BluetoothService.this) {
+                        if (mConnectedThread == r) {
+                            BluetoothService.this.stop();
+                        }
+                    }
+                    done.run();
+                }
+            }
+        };
+        handler.postDelayed(finish, DISCONNECT_TIMEOUT_MS);
+        mWriter.execute(finish);
     }
 
     /**
@@ -181,7 +247,8 @@ public class BluetoothService {
      */
     private class ConnectedThread extends Thread {
         private final BluetoothDevice mmDevice;
-        private BluetoothSocket mmSocket;
+        private volatile BluetoothSocket mmSocket;
+        private volatile boolean mCancelled;
         private InputStream mmInStream;
         private OutputStream mmOutStream;
         // connection-lost must be reported once per thread, whichever path detects it first
@@ -212,39 +279,35 @@ public class BluetoothService {
                     Log.e(TAG, "cancelDiscovery failed", e);
                 }
 
-                BluetoothSocket tmp = null;
-
-                // try to connect with socket inner method firstly.
-                for (int i = 1; i <= 3; i++) {
-                    try {
-                        tmp = (BluetoothSocket) mmDevice.getClass().getMethod("createRfcommSocket", int.class).invoke(mmDevice, i);
-                    } catch (Exception e) {
-                    }
-                    if (tmp != null) {
-                        mmSocket = tmp;
-                        break;
-                    }
+                // Channel 1 first (what most printers need), then the channel the printer
+                // advertises for the SPP UUID. connect() blocks until success or an exception.
+                BluetoothSocket direct = null;
+                try {
+                    direct = (BluetoothSocket) mmDevice.getClass()
+                            .getMethod("createRfcommSocket", int.class).invoke(mmDevice, 1);
+                } catch (Exception e) {
+                    Log.w(TAG, "createRfcommSocket is not available", e);
                 }
 
-                // try with given uuid
-                if (mmSocket == null) {
+                boolean connected = false;
+                if (direct != null) {
                     try {
-                        tmp = mmDevice.createRfcommSocketToServiceRecord(MY_UUID);
-                    } catch (Exception e) {
-                        Log.e(TAG, "create() failed", e);
-                    }
-                    if (tmp == null) {
-                        Log.e(TAG, "create() failed: Socket NULL.");
-                        reportConnectFailure();
-                        return;
+                        connectSocket(direct);
+                        connected = true;
+                    } catch (IOException e) {
+                        if (mCancelled) {
+                            throw e;
+                        }
+                        Log.w(TAG, "channel 1 failed, trying the SPP UUID", e);
+                        try {
+                            direct.close();
+                        } catch (IOException ignored) {
+                        }
                     }
                 }
-                mmSocket = tmp;
-
-                // Make a connection to the BluetoothSocket
-                // This is a blocking call and will only return on a
-                // successful connection or an exception
-                mmSocket.connect();
+                if (!connected) {
+                    connectSocket(mmDevice.createRfcommSocketToServiceRecord(MY_UUID));
+                }
 
                 InputStream tmpIn = null;
                 OutputStream tmpOut = null;
@@ -314,6 +377,16 @@ public class BluetoothService {
             }
         }
 
+        private void connectSocket(BluetoothSocket socket) throws IOException {
+            mmSocket = socket;
+            if (mCancelled) {
+                // cancel() may have run before it could see this socket
+                socket.close();
+                throw new IOException("Connection cancelled");
+            }
+            socket.connect();
+        }
+
         /** Silent when a newer attempt owns the service, so it cannot fail that attempt. */
         private void reportConnectFailure() {
             synchronized (BluetoothService.this) {
@@ -361,6 +434,7 @@ public class BluetoothService {
         }
 
         public void cancel() {
+            mCancelled = true;
             try {
                 if (mmSocket != null) {
                     mmSocket.close();
