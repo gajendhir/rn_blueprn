@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- ZXing (QR codes) 3.5.3 → 3.5.4.
+
 ## 0.3.0
 
 ### Check your app before upgrading

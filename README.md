@@ -18,7 +18,7 @@ React Native library for printing to Bluetooth ESC/POS (receipt) and TSC (label)
 
 ## Installation
 ```bash
-npm install /path/to/blueprn          # or: npm install github:gajendhir/rn_blueprn#v0.3.0
+npm install /path/to/blueprn          # or: npm install github:gajendhir/rn_blueprn#v0.3.1
 ```
 The package is autolinked; no manual `settings.gradle` / `MainApplication` edits are needed. Rebuild the Android app afterwards. With a local path install, Metro needs the folder in `watchFolders` (or use `npm pack` / `yalc`).
 
